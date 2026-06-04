@@ -1,22 +1,35 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: ArcPortal API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: tenants
+    description: Tenant management
+  - name: hotspots
+    description: Hotspot management
+  - name: plans
+    description: Pricing plan management
+  - name: sessions
+    description: WiFi session management
+  - name: transactions
+    description: Transaction management
+  - name: portal
+    description: Captive portal endpoints
+  - name: dashboard
+    description: Dashboard aggregate endpoints
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +37,784 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # --- Tenants ---
+  /tenants:
+    get:
+      operationId: listTenants
+      tags: [tenants]
+      summary: List all tenants (platform admin)
+      responses:
+        "200":
+          description: List of tenants
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Tenant"
+
+  /tenants/{tenantId}:
+    get:
+      operationId: getTenant
+      tags: [tenants]
+      summary: Get a tenant by ID
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Tenant detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
+        "404":
+          description: Not found
+
+  /tenants/by-slug/{slug}:
+    get:
+      operationId: getTenantBySlug
+      tags: [tenants]
+      summary: Get a tenant by slug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Tenant detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
+        "404":
+          description: Not found
+
+  # --- Hotspots ---
+  /tenants/{tenantId}/hotspots:
+    get:
+      operationId: listHotspots
+      tags: [hotspots]
+      summary: List hotspots for a tenant
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of hotspots
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Hotspot"
+    post:
+      operationId: createHotspot
+      tags: [hotspots]
+      summary: Create a hotspot
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HotspotInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Hotspot"
+
+  /tenants/{tenantId}/hotspots/{hotspotId}:
+    get:
+      operationId: getHotspot
+      tags: [hotspots]
+      summary: Get a hotspot
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: hotspotId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Hotspot detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Hotspot"
+        "404":
+          description: Not found
+    patch:
+      operationId: updateHotspot
+      tags: [hotspots]
+      summary: Update a hotspot
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: hotspotId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HotspotUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Hotspot"
+    delete:
+      operationId: deleteHotspot
+      tags: [hotspots]
+      summary: Delete a hotspot
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: hotspotId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+
+  /tenants/{tenantId}/hotspots/by-slug/{hotspotSlug}:
+    get:
+      operationId: getHotspotBySlug
+      tags: [hotspots]
+      summary: Get a hotspot by slug (used by captive portal)
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: hotspotSlug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Hotspot detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Hotspot"
+        "404":
+          description: Not found
+
+  # --- Plans ---
+  /tenants/{tenantId}/plans:
+    get:
+      operationId: listPlans
+      tags: [plans]
+      summary: List pricing plans for a tenant
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of plans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Plan"
+    post:
+      operationId: createPlan
+      tags: [plans]
+      summary: Create a pricing plan
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlanInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Plan"
+
+  /tenants/{tenantId}/plans/{planId}:
+    patch:
+      operationId: updatePlan
+      tags: [plans]
+      summary: Update a pricing plan
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: planId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlanUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Plan"
+    delete:
+      operationId: deletePlan
+      tags: [plans]
+      summary: Delete a pricing plan
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: planId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+
+  # --- Sessions ---
+  /tenants/{tenantId}/sessions:
+    get:
+      operationId: listSessions
+      tags: [sessions]
+      summary: List sessions for a tenant
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Session"
+
+  /tenants/{tenantId}/sessions/{sessionId}/extend:
+    post:
+      operationId: extendSession
+      tags: [sessions]
+      summary: Extend a session duration
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionExtend"
+      responses:
+        "200":
+          description: Extended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+
+  /tenants/{tenantId}/sessions/{sessionId}/disconnect:
+    post:
+      operationId: disconnectSession
+      tags: [sessions]
+      summary: Disconnect a session
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Disconnected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+
+  # --- Transactions ---
+  /tenants/{tenantId}/transactions:
+    get:
+      operationId: listTransactions
+      tags: [transactions]
+      summary: List transactions for a tenant
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Transaction"
+
+  # --- Dashboard aggregates ---
+  /tenants/{tenantId}/dashboard/overview:
+    get:
+      operationId: getDashboardOverview
+      tags: [dashboard]
+      summary: Get overview metrics for a tenant
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Dashboard overview metrics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardOverview"
+
+  /tenants/{tenantId}/dashboard/revenue-chart:
+    get:
+      operationId: getRevenueChart
+      tags: [dashboard]
+      summary: Get revenue chart data for the last 30 days
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Revenue chart data
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RevenueDataPoint"
+
+  /tenants/{tenantId}/dashboard/top-hotspots:
+    get:
+      operationId: getTopHotspots
+      tags: [dashboard]
+      summary: Get top performing hotspots by revenue
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Top hotspots
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HotspotStat"
+
+  # --- Portal (captive portal session creation) ---
+  /portal/{tenantSlug}/{hotspotSlug}/session:
+    post:
+      operationId: createPortalSession
+      tags: [portal]
+      summary: Create a session from the captive portal after payment
+      parameters:
+        - name: tenantSlug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: hotspotSlug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PortalSessionInput"
+      responses:
+        "201":
+          description: Session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalSessionResult"
+
 components:
   schemas:
     HealthStatus:
       type: object
+      required: [status]
       properties:
         status:
           type: string
-      required:
-        - status
 
+    Tenant:
+      type: object
+      required: [id, name, slug, status, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        businessType:
+          type: ["string", "null"]
+        logoUrl:
+          type: ["string", "null"]
+        primaryColor:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [ACTIVE, SUSPENDED, CANCELLED]
+        createdAt:
+          type: string
+
+    Hotspot:
+      type: object
+      required: [id, tenantId, name, slug, location, status, activeUsers, revenueToday, createdAt]
+      properties:
+        id:
+          type: string
+        tenantId:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        location:
+          type: string
+        status:
+          type: string
+          enum: [ONLINE, OFFLINE, DEGRADED]
+        activeUsers:
+          type: integer
+        revenueToday:
+          type: integer
+        portalUrl:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    HotspotInput:
+      type: object
+      required: [name, slug, location]
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+        location:
+          type: string
+        status:
+          type: string
+          enum: [ONLINE, OFFLINE, DEGRADED]
+
+    HotspotUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        location:
+          type: string
+        status:
+          type: string
+          enum: [ONLINE, OFFLINE, DEGRADED]
+
+    Plan:
+      type: object
+      required: [id, tenantId, name, durationHours, speedMbps, price, isActive, createdAt]
+      properties:
+        id:
+          type: string
+        tenantId:
+          type: string
+        hotspotId:
+          type: ["string", "null"]
+        name:
+          type: string
+        durationHours:
+          type: integer
+        speedMbps:
+          type: integer
+        price:
+          type: integer
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+
+    PlanInput:
+      type: object
+      required: [name, durationHours, speedMbps, price]
+      properties:
+        name:
+          type: string
+        durationHours:
+          type: integer
+        speedMbps:
+          type: integer
+        price:
+          type: integer
+        hotspotId:
+          type: string
+        isActive:
+          type: boolean
+
+    PlanUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        durationHours:
+          type: integer
+        speedMbps:
+          type: integer
+        price:
+          type: integer
+        isActive:
+          type: boolean
+
+    Session:
+      type: object
+      required: [id, tenantId, hotspotId, hotspotName, speedMbps, durationHours, startedAt, expiresAt, status, paymentMethod, createdAt]
+      properties:
+        id:
+          type: string
+        tenantId:
+          type: string
+        hotspotId:
+          type: string
+        hotspotName:
+          type: string
+        deviceMac:
+          type: ["string", "null"]
+        ipAddress:
+          type: ["string", "null"]
+        speedMbps:
+          type: integer
+        durationHours:
+          type: integer
+        startedAt:
+          type: string
+        expiresAt:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, EXPIRED, DISCONNECTED]
+        paymentMethod:
+          type: string
+          enum: [GCASH, MAYA, CARD, VOUCHER]
+        amount:
+          type: integer
+        createdAt:
+          type: string
+
+    SessionExtend:
+      type: object
+      required: [additionalHours]
+      properties:
+        additionalHours:
+          type: integer
+
+    Transaction:
+      type: object
+      required: [id, tenantId, hotspotId, amount, currency, paymentMethod, status, createdAt]
+      properties:
+        id:
+          type: string
+        tenantId:
+          type: string
+        hotspotId:
+          type: string
+        hotspotName:
+          type: ["string", "null"]
+        sessionId:
+          type: ["string", "null"]
+        amount:
+          type: integer
+        currency:
+          type: string
+        paymentMethod:
+          type: string
+          enum: [GCASH, MAYA, CARD, VOUCHER]
+        status:
+          type: string
+          enum: [PENDING, SUCCESS, FAILED, REFUNDED]
+        reference:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    DashboardOverview:
+      type: object
+      required: [revenueToday, activeUsers, hotspotsOnline, hotspotsTotal, transactionsToday, revenueThisMonth]
+      properties:
+        revenueToday:
+          type: integer
+        revenueThisMonth:
+          type: integer
+        activeUsers:
+          type: integer
+        hotspotsOnline:
+          type: integer
+        hotspotsTotal:
+          type: integer
+        transactionsToday:
+          type: integer
+
+    RevenueDataPoint:
+      type: object
+      required: [date, revenue, transactions]
+      properties:
+        date:
+          type: string
+        revenue:
+          type: integer
+        transactions:
+          type: integer
+
+    HotspotStat:
+      type: object
+      required: [id, name, location, activeUsers, revenueToday, status]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        location:
+          type: string
+        activeUsers:
+          type: integer
+        revenueToday:
+          type: integer
+        status:
+          type: string
+          enum: [ONLINE, OFFLINE, DEGRADED]
+
+    PortalSessionInput:
+      type: object
+      required: [durationHours, speedMbps, paymentMethod, amount]
+      properties:
+        durationHours:
+          type: integer
+        speedMbps:
+          type: integer
+        paymentMethod:
+          type: string
+          enum: [GCASH, MAYA, CARD, VOUCHER]
+        amount:
+          type: integer
+        voucherCode:
+          type: string
+        deviceMac:
+          type: string
+        ipAddress:
+          type: string
+
+    PortalSessionResult:
+      type: object
+      required: [sessionId, tenantName, hotspotName, durationHours, speedMbps, amount, paymentMethod, startedAt, expiresAt]
+      properties:
+        sessionId:
+          type: string
+        tenantName:
+          type: string
+        hotspotName:
+          type: string
+        durationHours:
+          type: integer
+        speedMbps:
+          type: integer
+        amount:
+          type: integer
+        paymentMethod:
+          type: string
+        startedAt:
+          type: string
+        expiresAt:
+          type: string
