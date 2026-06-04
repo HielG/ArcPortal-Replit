@@ -15,20 +15,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Copy, Pencil, Trash2, Wifi, Router, ChevronDown, ChevronUp } from "lucide-react";
+import { Plus, Copy, Pencil, Trash2, Wifi, Router, ChevronDown, ChevronUp, Eye, EyeOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 const TENANT_ID = "t1";
 
-const ROUTER_PRESETS: { label: string; template: string }[] = [
-  {
-    label: "Ubiquiti EdgeRouter",
-    template: "http://192.168.1.1:8888/cgi-bin/index?command=authorize&mac={mac}&ip={ip}&url={redirect}",
-  },
-  {
-    label: "Ubiquiti UniFi",
-    template: "http://192.168.1.1:8880/guest/s/default/?mac={mac}&url={redirect}",
-  },
+// Browser-redirect presets (CoovaChilli, MikroTik, OpenWrt).
+// EdgeRouter is NOT listed — it has no native captive portal.
+// For Ubiquiti gear, use the UniFi API option above.
+const REDIRECT_PRESETS: { label: string; template: string }[] = [
   {
     label: "MikroTik Hotspot",
     template: "http://192.168.88.1/login?username=user&password=&dst={redirect}&mac={mac}",
@@ -36,6 +31,10 @@ const ROUTER_PRESETS: { label: string; template: string }[] = [
   {
     label: "OpenWrt / Nodogsplash",
     template: "http://192.168.1.1:2050/nodogsplash_auth/?tok=TOKEN&redir={redirect}",
+  },
+  {
+    label: "CoovaChilli (HS_REDIR)",
+    template: "http://192.168.182.1:3990/prelogin?res=notyet&uamip=192.168.182.1&uamport=3990&mac={mac}&ip={ip}&called=&ssid=&nasid=&url={redirect}",
   },
 ];
 
@@ -53,15 +52,36 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+type RouterType = "NONE" | "UNIFI_API" | "BROWSER_REDIRECT";
 type HotspotStatus = "ONLINE" | "OFFLINE" | "DEGRADED";
 type HotspotForm = {
   name: string;
   slug: string;
   location: string;
   status: HotspotStatus;
+  routerType: RouterType;
+  // UniFi API
+  unifiControllerUrl: string;
+  unifiApiKey: string;       // blank = keep existing when editing
+  unifiSiteId: string;
+  // Browser redirect
   routerAuthUrlTemplate: string;
 };
-const defaultForm: HotspotForm = { name: "", slug: "", location: "", status: "ONLINE", routerAuthUrlTemplate: "" };
+
+const defaultForm: HotspotForm = {
+  name: "", slug: "", location: "", status: "ONLINE",
+  routerType: "NONE",
+  unifiControllerUrl: "", unifiApiKey: "", unifiSiteId: "default",
+  routerAuthUrlTemplate: "",
+};
+
+type AnyHotspot = NonNullable<ReturnType<typeof useListHotspots>["data"]>[0] & {
+  routerType?: string;
+  hasUnifiApiKey?: boolean;
+  unifiControllerUrl?: string | null;
+  unifiSiteId?: string | null;
+  routerAuthUrlTemplate?: string | null;
+};
 
 export default function DashboardHotspots() {
   const qc = useQueryClient();
@@ -74,28 +94,50 @@ export default function DashboardHotspots() {
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState<HotspotForm>(defaultForm);
-  const [routerSectionOpen, setRouterSectionOpen] = useState(false);
+  const [routerOpen, setRouterOpen] = useState(false);
+  const [showApiKey, setShowApiKey] = useState(false);
 
-  function openCreate() { setEditId(null); setForm(defaultForm); setRouterSectionOpen(false); setOpen(true); }
-  function openEdit(h: NonNullable<typeof hotspots>[0]) {
+  function openCreate() {
+    setEditId(null); setForm(defaultForm); setRouterOpen(false); setShowApiKey(false); setOpen(true);
+  }
+  function openEdit(h: AnyHotspot) {
     setEditId(h.id);
-    const template = (h as typeof h & { routerAuthUrlTemplate?: string | null }).routerAuthUrlTemplate ?? "";
-    setForm({ name: h.name, slug: h.slug, location: h.location, status: h.status, routerAuthUrlTemplate: template });
-    setRouterSectionOpen(!!template);
+    const rt = (h.routerType ?? "NONE") as RouterType;
+    setForm({
+      name: h.name, slug: h.slug, location: h.location, status: h.status,
+      routerType: rt,
+      unifiControllerUrl: h.unifiControllerUrl ?? "",
+      unifiApiKey: "",  // never pre-populate; blank = keep existing
+      unifiSiteId: h.unifiSiteId ?? "default",
+      routerAuthUrlTemplate: h.routerAuthUrlTemplate ?? "",
+    });
+    setRouterOpen(rt !== "NONE");
+    setShowApiKey(false);
     setOpen(true);
   }
 
   function handleSave() {
     const invalidate = () => qc.invalidateQueries({ queryKey: getListHotspotsQueryKey(TENANT_ID) });
-    const routerAuthUrlTemplate = form.routerAuthUrlTemplate.trim() || null;
+    const payload = {
+      name: form.name,
+      location: form.location,
+      status: form.status,
+      routerType: form.routerType,
+      routerAuthUrlTemplate: form.routerType === "BROWSER_REDIRECT" ? (form.routerAuthUrlTemplate || null) : null,
+      unifiControllerUrl: form.routerType === "UNIFI_API" ? (form.unifiControllerUrl || null) : null,
+      // Only send unifiApiKey if operator typed a new value; empty string keeps existing
+      ...(form.routerType === "UNIFI_API" && form.unifiApiKey ? { unifiApiKey: form.unifiApiKey } : {}),
+      unifiSiteId: form.routerType === "UNIFI_API" ? (form.unifiSiteId || "default") : null,
+    };
+
     if (editId) {
       updateHotspot.mutate(
-        { tenantId: TENANT_ID, hotspotId: editId, data: { name: form.name, location: form.location, status: form.status, routerAuthUrlTemplate } },
+        { tenantId: TENANT_ID, hotspotId: editId, data: payload },
         { onSuccess: () => { invalidate(); setOpen(false); toast({ title: "Hotspot updated" }); } }
       );
     } else {
       createHotspot.mutate(
-        { tenantId: TENANT_ID, data: { name: form.name, slug: form.slug, location: form.location, status: form.status, routerAuthUrlTemplate } },
+        { tenantId: TENANT_ID, data: { slug: form.slug, ...payload } },
         { onSuccess: () => { invalidate(); setOpen(false); toast({ title: "Hotspot created" }); } }
       );
     }
@@ -106,6 +148,13 @@ export default function DashboardHotspots() {
       { tenantId: TENANT_ID, hotspotId: id },
       { onSuccess: () => { qc.invalidateQueries({ queryKey: getListHotspotsQueryKey(TENANT_ID) }); toast({ title: "Hotspot deleted" }); } }
     );
+  }
+
+  function routerBadge(h: AnyHotspot) {
+    const rt = h.routerType ?? "NONE";
+    if (rt === "UNIFI_API") return <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-xs"><Router className="w-3 h-3 mr-1" />UniFi</Badge>;
+    if (rt === "BROWSER_REDIRECT") return <Badge variant="outline" className="bg-violet-50 text-violet-700 border-violet-200 text-xs"><Router className="w-3 h-3 mr-1" />Redirect</Badge>;
+    return <span className="text-xs text-muted-foreground/40">—</span>;
   }
 
   return (
@@ -138,65 +187,42 @@ export default function DashboardHotspots() {
             {isLoading ? (
               Array.from({ length: 3 }).map((_, i) => (
                 <TableRow key={i}>
-                  {Array.from({ length: 8 }).map((_, j) => (
-                    <TableCell key={j}><div className="h-4 bg-muted rounded animate-pulse" /></TableCell>
-                  ))}
+                  {Array.from({ length: 8 }).map((_, j) => <TableCell key={j}><div className="h-4 bg-muted rounded animate-pulse" /></TableCell>)}
                 </TableRow>
               ))
-            ) : hotspots?.map((h) => {
-              const hasRouter = !!(h as typeof h & { routerAuthUrlTemplate?: string | null }).routerAuthUrlTemplate;
-              return (
-                <TableRow key={h.id} data-testid={`row-hotspot-${h.id}`}>
-                  <TableCell className="font-semibold">
-                    <div className="flex items-center gap-2">
-                      <Wifi className="w-4 h-4 text-primary" />
-                      {h.name}
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground text-sm">{h.location}</TableCell>
-                  <TableCell><StatusBadge status={h.status} /></TableCell>
-                  <TableCell className="text-center font-medium">{h.activeUsers}</TableCell>
-                  <TableCell className="text-right font-bold text-green-700">₱{h.revenueToday?.toLocaleString() ?? 0}</TableCell>
-                  <TableCell>
-                    <button
-                      data-testid={`button-copy-link-${h.id}`}
-                      onClick={() => {
-                        navigator.clipboard.writeText(`${window.location.origin}/portal/hvgtec-demo/${h.slug}`);
-                        toast({ title: "Link copied!" });
-                      }}
-                      className="flex items-center gap-1 text-xs text-primary hover:underline font-medium"
-                    >
-                      <Copy className="w-3 h-3" /> Copy
-                    </button>
-                  </TableCell>
-                  <TableCell className="text-center">
-                    {hasRouter ? (
-                      <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-xs">
-                        <Router className="w-3 h-3 mr-1" /> Active
-                      </Badge>
-                    ) : (
-                      <span className="text-xs text-muted-foreground/50">—</span>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-1">
-                      <Button variant="ghost" size="icon" data-testid={`button-edit-${h.id}`} onClick={() => openEdit(h)}>
-                        <Pencil className="w-4 h-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" data-testid={`button-delete-${h.id}`} onClick={() => handleDelete(h.id)} className="hover:text-destructive">
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
+            ) : (hotspots as AnyHotspot[] | undefined)?.map((h) => (
+              <TableRow key={h.id} data-testid={`row-hotspot-${h.id}`}>
+                <TableCell className="font-semibold">
+                  <div className="flex items-center gap-2"><Wifi className="w-4 h-4 text-primary" />{h.name}</div>
+                </TableCell>
+                <TableCell className="text-muted-foreground text-sm">{h.location}</TableCell>
+                <TableCell><StatusBadge status={h.status} /></TableCell>
+                <TableCell className="text-center font-medium">{h.activeUsers}</TableCell>
+                <TableCell className="text-right font-bold text-green-700">₱{h.revenueToday?.toLocaleString() ?? 0}</TableCell>
+                <TableCell>
+                  <button
+                    data-testid={`button-copy-link-${h.id}`}
+                    onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/portal/hvgtec-demo/${h.slug}`); toast({ title: "Link copied!" }); }}
+                    className="flex items-center gap-1 text-xs text-primary hover:underline font-medium"
+                  >
+                    <Copy className="w-3 h-3" /> Copy
+                  </button>
+                </TableCell>
+                <TableCell className="text-center">{routerBadge(h)}</TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="icon" data-testid={`button-edit-${h.id}`} onClick={() => openEdit(h)}><Pencil className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="icon" data-testid={`button-delete-${h.id}`} onClick={() => handleDelete(h.id)} className="hover:text-destructive"><Trash2 className="w-4 h-4" /></Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
           </TableBody>
         </Table>
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="rounded-2xl max-w-lg">
+        <DialogContent className="rounded-2xl max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{editId ? "Edit Hotspot" : "Add Hotspot"}</DialogTitle></DialogHeader>
           <div className="space-y-4 py-2">
             <div>
@@ -225,60 +251,137 @@ export default function DashboardHotspots() {
               </Select>
             </div>
 
-            {/* Router Integration */}
+            {/* ── Router Integration ─────────────────────────────────────── */}
             <div className="border rounded-xl overflow-hidden">
               <button
                 type="button"
-                onClick={() => setRouterSectionOpen(o => !o)}
+                onClick={() => setRouterOpen(o => !o)}
                 className="w-full flex items-center justify-between px-4 py-3 bg-muted/40 hover:bg-muted/60 transition-colors text-sm font-semibold"
               >
                 <span className="flex items-center gap-2">
                   <Router className="w-4 h-4 text-blue-600" />
                   Router Integration
-                  {form.routerAuthUrlTemplate && (
-                    <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] py-0">Active</Badge>
+                  {form.routerType !== "NONE" && (
+                    <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] py-0">
+                      {form.routerType === "UNIFI_API" ? "UniFi API" : "Browser Redirect"}
+                    </Badge>
                   )}
                 </span>
-                {routerSectionOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+                {routerOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
               </button>
 
-              {routerSectionOpen && (
-                <div className="px-4 pb-4 pt-3 space-y-3 bg-background">
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    After a successful payment, the guest's browser is redirected to this URL so your router can grant internet access. Use the preset for your router brand, then replace the IP address with your router's LAN IP.
-                  </p>
-
+              {routerOpen && (
+                <div className="px-4 pb-4 pt-3 space-y-4 bg-background">
                   <div>
-                    <Label className="text-xs">Quick-fill preset</Label>
-                    <Select onValueChange={(v) => setForm(f => ({ ...f, routerAuthUrlTemplate: v }))}>
-                      <SelectTrigger className="mt-1.5 text-xs h-8">
-                        <SelectValue placeholder="Pick your router brand…" />
+                    <Label className="text-xs">Integration type</Label>
+                    <Select
+                      value={form.routerType}
+                      onValueChange={(v) => setForm(f => ({ ...f, routerType: v as RouterType }))}
+                    >
+                      <SelectTrigger className="mt-1.5 text-sm">
+                        <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {ROUTER_PRESETS.map(p => (
-                          <SelectItem key={p.label} value={p.template} className="text-xs">{p.label}</SelectItem>
-                        ))}
+                        <SelectItem value="NONE">None — show success page directly</SelectItem>
+                        <SelectItem value="UNIFI_API">UniFi External Hotspot API (recommended)</SelectItem>
+                        <SelectItem value="BROWSER_REDIRECT">Browser Redirect (MikroTik / OpenWrt / CoovaChilli)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
 
-                  <div>
-                    <Label className="text-xs">Authorization URL template</Label>
-                    <Input
-                      value={form.routerAuthUrlTemplate}
-                      onChange={(e) => setForm(f => ({ ...f, routerAuthUrlTemplate: e.target.value }))}
-                      placeholder="http://192.168.1.1:8888/…"
-                      className="mt-1.5 text-xs font-mono h-8"
-                    />
-                    <p className="text-[10px] text-muted-foreground mt-1.5 leading-relaxed">
-                      Placeholders: <code className="bg-muted px-1 rounded">{"{mac}"}</code> device MAC address, <code className="bg-muted px-1 rounded">{"{ip}"}</code> device IP, <code className="bg-muted px-1 rounded">{"{redirect}"}</code> original URL the guest tried to visit.
-                    </p>
-                  </div>
+                  {/* UniFi API fields */}
+                  {form.routerType === "UNIFI_API" && (
+                    <div className="space-y-3">
+                      <p className="text-xs text-muted-foreground leading-relaxed bg-blue-50 text-blue-700 rounded-lg px-3 py-2">
+                        After payment, ArcPortal calls your UniFi controller's REST API to authorize the guest — no browser redirect needed. Requires UniFi Network 9.1.105+ with External Hotspot enabled. The controller must be reachable from the internet (or use UniFi Cloud).
+                      </p>
+                      <div>
+                        <Label className="text-xs">Controller URL</Label>
+                        <Input
+                          value={form.unifiControllerUrl}
+                          onChange={(e) => setForm(f => ({ ...f, unifiControllerUrl: e.target.value }))}
+                          placeholder="https://192.168.1.1:8443"
+                          className="mt-1.5 text-xs font-mono"
+                        />
+                        <p className="text-[10px] text-muted-foreground mt-1">Your UniFi controller URL. Can be self-hosted or UniFi Cloud (https://unifi.ui.com).</p>
+                      </div>
+                      <div>
+                        <Label className="text-xs">API Key</Label>
+                        <div className="relative mt-1.5">
+                          <Input
+                            type={showApiKey ? "text" : "password"}
+                            value={form.unifiApiKey}
+                            onChange={(e) => setForm(f => ({ ...f, unifiApiKey: e.target.value }))}
+                            placeholder={editId ? "Leave blank to keep existing key" : "Bearer token from UniFi Settings → API Keys"}
+                            className="text-xs font-mono pr-10"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowApiKey(s => !s)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                          >
+                            {showApiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                        <p className="text-[10px] text-muted-foreground mt-1">UniFi Settings → Control Plane → API → Create API Key. Stored securely, never shown after saving.</p>
+                      </div>
+                      <div>
+                        <Label className="text-xs">Site ID</Label>
+                        <Input
+                          value={form.unifiSiteId}
+                          onChange={(e) => setForm(f => ({ ...f, unifiSiteId: e.target.value }))}
+                          placeholder="default"
+                          className="mt-1.5 text-xs font-mono"
+                        />
+                        <p className="text-[10px] text-muted-foreground mt-1">The site slug from your UniFi controller URL (usually "default").</p>
+                      </div>
+                      <div className="bg-muted/50 rounded-lg px-3 py-2 text-[11px] text-muted-foreground leading-relaxed">
+                        <strong>Portal redirect format:</strong> Set your UniFi External Hotspot redirect URL to:<br />
+                        <code className="text-[10px] bg-background rounded px-1 break-all">
+                          {"https://[your-domain]/portal/[tenant]/[hotspot]?id={client.mac}&ap={ap.mac}&ssid={ssid}&url={redirect}"}
+                        </code>
+                      </div>
+                    </div>
+                  )}
 
-                  {form.routerAuthUrlTemplate && (
+                  {/* Browser Redirect fields */}
+                  {form.routerType === "BROWSER_REDIRECT" && (
+                    <div className="space-y-3">
+                      <p className="text-xs text-muted-foreground leading-relaxed bg-violet-50 text-violet-700 rounded-lg px-3 py-2">
+                        After payment, the guest's browser is redirected to your router's local authorization URL. Works without exposing your router to the internet — the browser is already on the same LAN.
+                      </p>
+                      <div>
+                        <Label className="text-xs">Quick-fill preset</Label>
+                        <Select onValueChange={(v) => setForm(f => ({ ...f, routerAuthUrlTemplate: v }))}>
+                          <SelectTrigger className="mt-1.5 text-xs h-8"><SelectValue placeholder="Pick your router…" /></SelectTrigger>
+                          <SelectContent>
+                            {REDIRECT_PRESETS.map(p => (
+                              <SelectItem key={p.label} value={p.template} className="text-xs">{p.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div>
+                        <Label className="text-xs">Authorization URL template</Label>
+                        <Input
+                          value={form.routerAuthUrlTemplate}
+                          onChange={(e) => setForm(f => ({ ...f, routerAuthUrlTemplate: e.target.value }))}
+                          placeholder="http://192.168.1.1/…"
+                          className="mt-1.5 text-xs font-mono"
+                        />
+                        <p className="text-[10px] text-muted-foreground mt-1.5">
+                          Placeholders: <code className="bg-muted px-1 rounded">{"{mac}"}</code> device MAC,{" "}
+                          <code className="bg-muted px-1 rounded">{"{ip}"}</code> device IP,{" "}
+                          <code className="bg-muted px-1 rounded">{"{redirect}"}</code> original URL.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {form.routerType !== "NONE" && (
                     <button
                       type="button"
-                      onClick={() => setForm(f => ({ ...f, routerAuthUrlTemplate: "" }))}
+                      onClick={() => setForm(f => ({ ...f, routerType: "NONE", routerAuthUrlTemplate: "", unifiControllerUrl: "", unifiApiKey: "", unifiSiteId: "default" }))}
                       className="text-xs text-red-500 hover:underline"
                     >
                       Remove router integration

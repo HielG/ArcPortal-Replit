@@ -5,7 +5,17 @@ import { nanoid } from "../lib/nanoid";
 
 const router = Router({ mergeParams: true });
 
-async function buildHotspot(h: typeof hotspotsTable.$inferSelect, tenantSlug: string) {
+// Never expose the UniFi API key in any GET/list response.
+type HotspotRow = typeof hotspotsTable.$inferSelect;
+function safeHotspot(h: HotspotRow) {
+  const { unifiApiKey: _omit, ...rest } = h;
+  return {
+    ...rest,
+    hasUnifiApiKey: !!_omit, // lets the dashboard show "key saved" without exposing it
+  };
+}
+
+async function buildHotspot(h: HotspotRow, tenantSlug: string) {
   const [activeUsersRow] = await db
     .select({ count: sql<number>`cast(count(*) as int)` })
     .from(sessionsTable)
@@ -25,7 +35,7 @@ async function buildHotspot(h: typeof hotspotsTable.$inferSelect, tenantSlug: st
     );
 
   return {
-    ...h,
+    ...safeHotspot(h),
     createdAt: h.createdAt.toISOString(),
     updatedAt: h.updatedAt.toISOString(),
     activeUsers: activeUsersRow?.count ?? 0,
@@ -49,7 +59,7 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
 });
 
 router.get("/by-slug/:hotspotSlug", async (req: Request, res: Response): Promise<void> => {
-  const { tenantId, hotspotSlug } = req.params as { tenantId: string; hotspotId: string; hotspotSlug: string };
+  const { tenantId, hotspotSlug } = req.params as { tenantId: string; hotspotSlug: string };
   const tenantSlug = await getTenantSlug(tenantId);
   if (!tenantSlug) { res.status(404).json({ error: "Tenant not found" }); return; }
   const [h] = await db
@@ -76,17 +86,22 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
   const { tenantId } = req.params as { tenantId: string };
   const tenantSlug = await getTenantSlug(tenantId);
   if (!tenantSlug) { res.status(404).json({ error: "Tenant not found" }); return; }
-  const { name, slug, location, status = "ONLINE", routerAuthUrlTemplate } = req.body;
+  const {
+    name, slug, location, status = "ONLINE",
+    routerType, routerAuthUrlTemplate,
+    unifiControllerUrl, unifiApiKey, unifiSiteId,
+  } = req.body;
   const [h] = await db
     .insert(hotspotsTable)
     .values({
       id: `h-${nanoid(8)}`,
-      tenantId,
-      name,
-      slug,
-      location,
+      tenantId, name, slug, location,
       status: status as "ONLINE" | "OFFLINE" | "DEGRADED",
+      routerType: routerType ?? "NONE",
       routerAuthUrlTemplate: routerAuthUrlTemplate ?? null,
+      unifiControllerUrl: unifiControllerUrl ?? null,
+      unifiApiKey: unifiApiKey ?? null,
+      unifiSiteId: unifiSiteId ?? null,
     })
     .returning();
   res.status(201).json(await buildHotspot(h, tenantSlug));
@@ -96,15 +111,24 @@ router.patch("/:hotspotId", async (req: Request, res: Response): Promise<void> =
   const { tenantId, hotspotId } = req.params as { tenantId: string; hotspotId: string };
   const tenantSlug = await getTenantSlug(tenantId);
   if (!tenantSlug) { res.status(404).json({ error: "Tenant not found" }); return; }
-  const { name, location, status, routerAuthUrlTemplate } = req.body;
+
+  const {
+    name, location, status,
+    routerType, routerAuthUrlTemplate,
+    unifiControllerUrl, unifiApiKey, unifiSiteId,
+  } = req.body;
+
   const updates: Partial<typeof hotspotsTable.$inferInsert> = { updatedAt: new Date() };
   if (name !== undefined) updates.name = name;
   if (location !== undefined) updates.location = location;
   if (status !== undefined) updates.status = status;
-  // Allow clearing the template by passing null or empty string
-  if (routerAuthUrlTemplate !== undefined) {
-    updates.routerAuthUrlTemplate = routerAuthUrlTemplate || null;
-  }
+  if (routerType !== undefined) updates.routerType = routerType;
+  if (routerAuthUrlTemplate !== undefined) updates.routerAuthUrlTemplate = routerAuthUrlTemplate || null;
+  if (unifiControllerUrl !== undefined) updates.unifiControllerUrl = unifiControllerUrl || null;
+  // Only update the API key if a new non-empty value is provided; empty string = keep existing
+  if (unifiApiKey) updates.unifiApiKey = unifiApiKey;
+  if (unifiSiteId !== undefined) updates.unifiSiteId = unifiSiteId || null;
+
   const [h] = await db
     .update(hotspotsTable)
     .set(updates)

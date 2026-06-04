@@ -35,9 +35,11 @@ export default function PortalIndex() {
   const tenantSlug = params.tenantSlug || "hvgtec-demo";
   const hotspotSlug = params.hotspotSlug || "arcportal-test";
 
-  // Capture router-injected query params (EdgeRouter / UniFi / MikroTik pattern)
+  // Capture router-injected query params.
+  // UniFi External Hotspot sends: ?id=CLIENT_MAC&ap=AP_MAC&ssid=...&url=ORIGINAL_URL
+  // CoovaChilli / MikroTik send:  ?mac=CLIENT_MAC&ip=CLIENT_IP&url=ORIGINAL_URL
   const qs = new URLSearchParams(window.location.search);
-  const deviceMac = qs.get("mac") ?? undefined;
+  const deviceMac = qs.get("id") ?? qs.get("mac") ?? undefined;   // UniFi uses "id", others use "mac"
   const deviceIp = qs.get("ip") ?? undefined;
   const originalUrl = qs.get("url") ?? undefined;
 
