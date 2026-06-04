@@ -1,72 +1,121 @@
 import { Router, type Request, type Response } from "express";
-import { HOTSPOTS, SESSIONS } from "../lib/mockData";
+import { db, hotspotsTable, sessionsTable, transactionsTable, tenantsTable } from "@workspace/db";
+import { eq, and, sql } from "drizzle-orm";
 import { nanoid } from "../lib/nanoid";
 
 const router = Router({ mergeParams: true });
 
-function buildHotspot(h: typeof HOTSPOTS[0]) {
-  const activeSessions = SESSIONS.filter(s => s.hotspotId === h.id && s.status === "ACTIVE");
-  const revenueToday = activeSessions.reduce((sum, s) => sum + s.amount, 0);
+async function buildHotspot(h: typeof hotspotsTable.$inferSelect, tenantSlug: string) {
+  const [activeUsersRow] = await db
+    .select({ count: sql<number>`cast(count(*) as int)` })
+    .from(sessionsTable)
+    .where(and(eq(sessionsTable.hotspotId, h.id), eq(sessionsTable.status, "ACTIVE")));
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const [revenueTodayRow] = await db
+    .select({ total: sql<number>`coalesce(cast(sum(amount) as int), 0)` })
+    .from(transactionsTable)
+    .where(
+      and(
+        eq(transactionsTable.hotspotId, h.id),
+        eq(transactionsTable.status, "SUCCESS"),
+        sql`${transactionsTable.createdAt} >= ${today}`,
+      ),
+    );
+
   return {
     ...h,
-    activeUsers: activeSessions.length,
-    revenueToday,
-    portalUrl: `/portal/${h.tenantId === "t1" ? "hvgtec-demo" : h.tenantId}/${h.slug}`,
+    createdAt: h.createdAt.toISOString(),
+    updatedAt: h.updatedAt.toISOString(),
+    activeUsers: activeUsersRow?.count ?? 0,
+    revenueToday: revenueTodayRow?.total ?? 0,
+    portalUrl: `/portal/${tenantSlug}/${h.slug}`,
   };
 }
 
-router.get("/", (req: Request, res: Response): void => {
+async function getTenantSlug(tenantId: string): Promise<string | null> {
+  const [tenant] = await db.select({ slug: tenantsTable.slug }).from(tenantsTable).where(eq(tenantsTable.id, tenantId));
+  return tenant?.slug ?? null;
+}
+
+router.get("/", async (req: Request, res: Response): Promise<void> => {
   const { tenantId } = req.params as { tenantId: string };
-  const tenantHotspots = HOTSPOTS.filter(h => h.tenantId === tenantId);
-  res.json(tenantHotspots.map(buildHotspot));
+  const tenantSlug = await getTenantSlug(tenantId);
+  if (!tenantSlug) { res.status(404).json({ error: "Tenant not found" }); return; }
+  const hotspots = await db.select().from(hotspotsTable).where(eq(hotspotsTable.tenantId, tenantId));
+  const results = await Promise.all(hotspots.map(h => buildHotspot(h, tenantSlug)));
+  res.json(results);
 });
 
-router.get("/by-slug/:hotspotSlug", (req: Request, res: Response): void => {
-  const { tenantId } = req.params as { tenantId: string };
-  const h = HOTSPOTS.find(hs => hs.tenantId === tenantId && hs.slug === req.params.hotspotSlug);
+router.get("/by-slug/:hotspotSlug", async (req: Request, res: Response): Promise<void> => {
+  const { tenantId, hotspotSlug } = req.params as { tenantId: string; hotspotSlug: string };
+  const tenantSlug = await getTenantSlug(tenantId);
+  if (!tenantSlug) { res.status(404).json({ error: "Tenant not found" }); return; }
+  const [h] = await db
+    .select()
+    .from(hotspotsTable)
+    .where(and(eq(hotspotsTable.tenantId, tenantId), eq(hotspotsTable.slug, hotspotSlug)));
   if (!h) { res.status(404).json({ error: "Hotspot not found" }); return; }
-  res.json(buildHotspot(h));
+  res.json(await buildHotspot(h, tenantSlug));
 });
 
-router.get("/:hotspotId", (req: Request, res: Response): void => {
-  const { tenantId } = req.params as { tenantId: string };
-  const h = HOTSPOTS.find(hs => hs.tenantId === tenantId && hs.id === req.params.hotspotId);
+router.get("/:hotspotId", async (req: Request, res: Response): Promise<void> => {
+  const { tenantId, hotspotId } = req.params as { tenantId: string; hotspotId: string };
+  const tenantSlug = await getTenantSlug(tenantId);
+  if (!tenantSlug) { res.status(404).json({ error: "Tenant not found" }); return; }
+  const [h] = await db
+    .select()
+    .from(hotspotsTable)
+    .where(and(eq(hotspotsTable.tenantId, tenantId), eq(hotspotsTable.id, hotspotId)));
   if (!h) { res.status(404).json({ error: "Hotspot not found" }); return; }
-  res.json(buildHotspot(h));
+  res.json(await buildHotspot(h, tenantSlug));
 });
 
-router.post("/", (req: Request, res: Response): void => {
+router.post("/", async (req: Request, res: Response): Promise<void> => {
   const { tenantId } = req.params as { tenantId: string };
+  const tenantSlug = await getTenantSlug(tenantId);
+  if (!tenantSlug) { res.status(404).json({ error: "Tenant not found" }); return; }
   const { name, slug, location, status = "ONLINE" } = req.body;
-  const newHotspot = {
-    id: `h-${nanoid(8)}`,
-    tenantId,
-    name,
-    slug,
-    location,
-    status: status as "ONLINE" | "OFFLINE" | "DEGRADED",
-    createdAt: new Date().toISOString(),
-  };
-  HOTSPOTS.push(newHotspot);
-  res.status(201).json(buildHotspot(newHotspot));
+  const [h] = await db
+    .insert(hotspotsTable)
+    .values({
+      id: `h-${nanoid(8)}`,
+      tenantId,
+      name,
+      slug,
+      location,
+      status: status as "ONLINE" | "OFFLINE" | "DEGRADED",
+    })
+    .returning();
+  res.status(201).json(await buildHotspot(h, tenantSlug));
 });
 
-router.patch("/:hotspotId", (req: Request, res: Response): void => {
-  const { tenantId } = req.params as { tenantId: string };
-  const idx = HOTSPOTS.findIndex(h => h.tenantId === tenantId && h.id === req.params.hotspotId);
-  if (idx === -1) { res.status(404).json({ error: "Hotspot not found" }); return; }
+router.patch("/:hotspotId", async (req: Request, res: Response): Promise<void> => {
+  const { tenantId, hotspotId } = req.params as { tenantId: string; hotspotId: string };
+  const tenantSlug = await getTenantSlug(tenantId);
+  if (!tenantSlug) { res.status(404).json({ error: "Tenant not found" }); return; }
   const { name, location, status } = req.body;
-  if (name !== undefined) HOTSPOTS[idx].name = name;
-  if (location !== undefined) HOTSPOTS[idx].location = location;
-  if (status !== undefined) HOTSPOTS[idx].status = status;
-  res.json(buildHotspot(HOTSPOTS[idx]));
+  const updates: Partial<typeof hotspotsTable.$inferInsert> = { updatedAt: new Date() };
+  if (name !== undefined) updates.name = name;
+  if (location !== undefined) updates.location = location;
+  if (status !== undefined) updates.status = status;
+  const [h] = await db
+    .update(hotspotsTable)
+    .set(updates)
+    .where(and(eq(hotspotsTable.tenantId, tenantId), eq(hotspotsTable.id, hotspotId)))
+    .returning();
+  if (!h) { res.status(404).json({ error: "Hotspot not found" }); return; }
+  res.json(await buildHotspot(h, tenantSlug));
 });
 
-router.delete("/:hotspotId", (req: Request, res: Response): void => {
-  const { tenantId } = req.params as { tenantId: string };
-  const idx = HOTSPOTS.findIndex(h => h.tenantId === tenantId && h.id === req.params.hotspotId);
-  if (idx === -1) { res.status(404).json({ error: "Hotspot not found" }); return; }
-  HOTSPOTS.splice(idx, 1);
+router.delete("/:hotspotId", async (req: Request, res: Response): Promise<void> => {
+  const { tenantId, hotspotId } = req.params as { tenantId: string; hotspotId: string };
+  const [deleted] = await db
+    .delete(hotspotsTable)
+    .where(and(eq(hotspotsTable.tenantId, tenantId), eq(hotspotsTable.id, hotspotId)))
+    .returning();
+  if (!deleted) { res.status(404).json({ error: "Hotspot not found" }); return; }
   res.status(204).send();
 });
 
