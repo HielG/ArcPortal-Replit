@@ -12,6 +12,7 @@ import DashboardOverview from "@/pages/dashboard/overview";
 import DashboardHotspots from "@/pages/dashboard/hotspots";
 import DashboardPlans from "@/pages/dashboard/plans";
 import DashboardSessions from "@/pages/dashboard/sessions";
+import DashboardTransactions from "@/pages/dashboard/transactions";
 import DashboardAnalytics from "@/pages/dashboard/analytics";
 import DashboardSettings from "@/pages/dashboard/settings";
 
@@ -64,6 +65,7 @@ function Router() {
       <Route path="/dashboard/hotspots" component={DashboardHotspots} />
       <Route path="/dashboard/plans" component={DashboardPlans} />
       <Route path="/dashboard/sessions" component={DashboardSessions} />
+      <Route path="/dashboard/transactions" component={DashboardTransactions} />
       <Route path="/dashboard/analytics" component={DashboardAnalytics} />
       <Route path="/dashboard/settings" component={DashboardSettings} />
 

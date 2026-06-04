@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { ArcPortalLogo } from "@/components/brand/ArcPortalLogo";
-import { LayoutDashboard, Wifi, Package, Users, BarChart2, Settings, LogOut, Shield } from "lucide-react";
+import { LayoutDashboard, Wifi, Package, Users, Receipt, BarChart2, Settings, LogOut, Shield } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
@@ -9,6 +9,7 @@ const NAV_ITEMS = [
   { label: "Hotspots", href: "/dashboard/hotspots", icon: Wifi },
   { label: "Plans", href: "/dashboard/plans", icon: Package },
   { label: "Sessions", href: "/dashboard/sessions", icon: Users },
+  { label: "Transactions", href: "/dashboard/transactions", icon: Receipt },
   { label: "Analytics", href: "/dashboard/analytics", icon: BarChart2 },
   { label: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
