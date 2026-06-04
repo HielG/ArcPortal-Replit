@@ -7,6 +7,20 @@ import { nanoid } from "../lib/nanoid";
 
 const router = Router();
 
+// ─── Pricing (must match portal/index.tsx calculatePrice) ──────────────────
+// Server is the source of truth — client-supplied amount is always discarded.
+
+function calculatePrice(durationHours: number, speedMbps: number): number {
+  const baseHourlyRate = 12;
+  const speedMultiplier = Math.max(speedMbps / 10, 0.5);
+  let durationDiscount = 1;
+  if (durationHours >= 24 * 30) durationDiscount = 0.55;
+  else if (durationHours >= 24 * 7) durationDiscount = 0.65;
+  else if (durationHours >= 24) durationDiscount = 0.75;
+  else if (durationHours >= 6) durationDiscount = 0.9;
+  return Math.max(10, Math.round(durationHours * baseHourlyRate * speedMultiplier * durationDiscount));
+}
+
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
 function xenditAuthHeader(): string {
@@ -15,16 +29,19 @@ function xenditAuthHeader(): string {
 }
 
 // Maps our internal payment method to Xendit's payment_methods filter array.
-// Xendit's hosted checkout always lets the user choose, but we can pre-filter.
 const XENDIT_METHOD_MAP: Record<string, string> = {
   GCASH: "GCASH",
   MAYA: "PAYMAYA",
   CARD: "CREDIT_CARD",
 };
 
+const VALID_SPEED_STEPS = new Set([2, 5, 10, 20, 30, 50, 75, 100]);
+const VALID_PAYMENT_METHODS = new Set(["GCASH", "MAYA", "CARD"]);
+
 // ─── POST /portal/:tenantSlug/:hotspotSlug/payment ─────────────────────────
 // Creates a Xendit hosted-invoice and a pending_payments row, returns the
 // Xendit invoice URL for the frontend to redirect the client to.
+// Amount is always derived server-side — client-supplied value is ignored.
 router.post("/:tenantSlug/:hotspotSlug/payment", async (req: Request, res: Response): Promise<void> => {
   const secretKey = process.env["XENDIT_SECRET_KEY"];
   if (!secretKey) {
@@ -43,21 +60,34 @@ router.post("/:tenantSlug/:hotspotSlug/payment", async (req: Request, res: Respo
     .where(and(eq(hotspotsTable.tenantId, tenant.id), eq(hotspotsTable.slug, hotspotSlug)));
   if (!hotspot) { res.status(404).json({ error: "Hotspot not found" }); return; }
 
-  const {
-    durationHours, speedMbps, paymentMethod, amount, voucherCode, frontendBaseUrl,
-  } = req.body as {
+  const { durationHours, speedMbps, paymentMethod, voucherCode, frontendBaseUrl } = req.body as {
     durationHours: number;
     speedMbps: number;
     paymentMethod: string;
-    amount: number;
     voucherCode?: string;
     frontendBaseUrl: string;
   };
 
-  if (!durationHours || !speedMbps || !paymentMethod || !amount || !frontendBaseUrl) {
+  // Validate all parameters server-side
+  if (!durationHours || !speedMbps || !paymentMethod || !frontendBaseUrl) {
     res.status(400).json({ error: "Missing required fields" });
     return;
   }
+  if (!Number.isInteger(durationHours) || durationHours < 1 || durationHours > 24 * 30) {
+    res.status(400).json({ error: "Invalid durationHours" });
+    return;
+  }
+  if (!VALID_SPEED_STEPS.has(speedMbps)) {
+    res.status(400).json({ error: "Invalid speedMbps" });
+    return;
+  }
+  if (!VALID_PAYMENT_METHODS.has(paymentMethod)) {
+    res.status(400).json({ error: "Invalid paymentMethod" });
+    return;
+  }
+
+  // Derive amount server-side — never trust the client
+  const amount = calculatePrice(durationHours, speedMbps);
 
   const pendingId = `pp-${nanoid(12)}`;
   const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour to complete payment
@@ -69,6 +99,10 @@ router.post("/:tenantSlug/:hotspotSlug/payment", async (req: Request, res: Respo
   const xenditPaymentMethods = XENDIT_METHOD_MAP[paymentMethod]
     ? [XENDIT_METHOD_MAP[paymentMethod]]
     : undefined;
+
+  const durationLabel = durationHours < 24
+    ? `${durationHours} hr${durationHours !== 1 ? "s" : ""}`
+    : `${Math.round(durationHours / 24)} day${Math.round(durationHours / 24) !== 1 ? "s" : ""}`;
 
   let xenditResponse: { id: string; invoice_url: string };
   try {
@@ -82,7 +116,7 @@ router.post("/:tenantSlug/:hotspotSlug/payment", async (req: Request, res: Respo
         external_id: pendingId,
         amount,
         currency: "PHP",
-        description: `WiFi Access — ${durationHours < 24 ? `${durationHours} hr${durationHours !== 1 ? "s" : ""}` : `${Math.round(durationHours / 24)} day${Math.round(durationHours / 24) !== 1 ? "s" : ""}`} @ ${speedMbps} Mbps`,
+        description: `WiFi Access — ${durationLabel} @ ${speedMbps} Mbps`,
         success_redirect_url: successUrl,
         failure_redirect_url: failureUrl,
         ...(xenditPaymentMethods ? { payment_methods: xenditPaymentMethods } : {}),
@@ -159,7 +193,7 @@ router.get("/payment-status/:pendingId", async (req: Request, res: Response): Pr
     .from(hotspotsTable)
     .where(eq(hotspotsTable.id, session.hotspotId));
 
-  const [tenant] = await db
+  const [tenant2] = await db
     .select()
     .from(tenantsTable)
     .where(eq(tenantsTable.id, session.tenantId));
@@ -168,7 +202,7 @@ router.get("/payment-status/:pendingId", async (req: Request, res: Response): Pr
     status: "PAID",
     session: {
       sessionId: session.id,
-      tenantName: tenant?.name ?? pending.tenantSlug,
+      tenantName: tenant2?.name ?? pending.tenantSlug,
       hotspotName: hotspot?.name ?? pending.hotspotSlug,
       durationHours: session.durationHours,
       speedMbps: session.speedMbps,
