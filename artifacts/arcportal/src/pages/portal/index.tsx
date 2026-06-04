@@ -293,7 +293,7 @@ export default function PortalIndex() {
               style={{ background: "linear-gradient(135deg, #0A84FF 0%, #00D4FF 100%)" }}
               onClick={handleConnect}
             >
-              Connect Now — ₱{price}
+              Connect Now
             </Button>
 
             <p className="text-center text-[10px] text-muted-foreground/50 font-medium uppercase tracking-widest">
