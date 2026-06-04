@@ -14,9 +14,13 @@ export function ArcPortalLogo({ size = "md", variant = "dark", className, ...pro
     xl: "h-16",
   }[size];
 
-  const arcColor = "url(#arc-gradient)";
-  const arcText = variant === "dark" ? "#0A84FF" : "#0A84FF";
-  const portalText = variant === "dark" ? "#0B1F3A" : "#FFFFFF";
+  const isLight = variant === "light";
+
+  const strokePrimary = isLight ? "rgba(255,255,255,1)" : "url(#arc-gradient)";
+  const strokeSecondary = isLight ? "rgba(255,255,255,0.55)" : "url(#arc-gradient)";
+  const dotFill = isLight ? "#FFFFFF" : "#0A84FF";
+  const arcText = isLight ? "#FFFFFF" : "#0A84FF";
+  const portalText = isLight ? "rgba(255,255,255,0.85)" : "#0B1F3A";
 
   return (
     <div className={cn("flex items-center gap-2", sizeClass, className)} data-testid="logo-arcportal">
@@ -27,28 +31,32 @@ export function ArcPortalLogo({ size = "md", variant = "dark", className, ...pro
         className="h-full w-auto"
         {...props}
       >
-        <defs>
-          <linearGradient id="arc-gradient" x1="0" y1="40" x2="40" y2="0" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#0A84FF" />
-            <stop offset="1" stopColor="#00D4FF" />
-          </linearGradient>
-        </defs>
+        {!isLight && (
+          <defs>
+            <linearGradient id="arc-gradient" x1="0" y1="40" x2="40" y2="0" gradientUnits="userSpaceOnUse">
+              <stop stopColor="#0A84FF" />
+              <stop offset="1" stopColor="#00D4FF" />
+            </linearGradient>
+          </defs>
+        )}
         <path
           d="M 5,35 A 30,30 0 0 1 35,5"
-          stroke={arcColor}
+          stroke={strokePrimary}
           strokeWidth="6"
           strokeLinecap="round"
         />
         <path
           d="M 5,35 A 15,15 0 0 1 20,20"
-          stroke={arcColor}
+          stroke={strokeSecondary}
           strokeWidth="6"
           strokeLinecap="round"
-          opacity="0.6"
         />
-        <circle cx="5" cy="35" r="5" fill="#0A84FF" />
+        <circle cx="5" cy="35" r="5" fill={dotFill} />
       </svg>
-      <div className="flex items-baseline font-bold tracking-tight" style={{ fontSize: size === 'sm' ? '1.25rem' : size === 'md' ? '1.75rem' : size === 'lg' ? '2.5rem' : '3.5rem' }}>
+      <div
+        className="flex items-baseline font-bold tracking-tight"
+        style={{ fontSize: size === "sm" ? "1.25rem" : size === "md" ? "1.75rem" : size === "lg" ? "2.5rem" : "3.5rem" }}
+      >
         <span style={{ color: arcText }}>Arc</span>
         <span style={{ color: portalText }}>Portal</span>
       </div>
