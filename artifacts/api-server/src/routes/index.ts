@@ -7,6 +7,7 @@ import sessionsRouter from "./sessions";
 import transactionsRouter from "./transactions";
 import dashboardRouter from "./dashboard";
 import portalRouter from "./portal";
+import xenditRouter from "./xendit";
 import { validateTenant } from "../middleware/validateTenant";
 
 const router: IRouter = Router();
@@ -19,5 +20,6 @@ router.use("/tenants/:tenantId/sessions", validateTenant, sessionsRouter);
 router.use("/tenants/:tenantId/transactions", validateTenant, transactionsRouter);
 router.use("/tenants/:tenantId/dashboard", validateTenant, dashboardRouter);
 router.use("/portal", portalRouter);
+router.use("/webhooks", xenditRouter);
 
 export default router;

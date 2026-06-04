@@ -7,6 +7,8 @@ import NotFound from "@/pages/not-found";
 import Login from "@/pages/login";
 import PortalIndex from "@/pages/portal/index";
 import PortalSuccess from "@/pages/portal/success";
+import PortalPaid from "@/pages/portal/paid";
+import PortalCancelled from "@/pages/portal/cancelled";
 
 import DashboardOverview from "@/pages/dashboard/overview";
 import DashboardHotspots from "@/pages/dashboard/hotspots";
@@ -59,6 +61,8 @@ function Router() {
       <Route path="/login" component={Login} />
 
       <Route path="/portal/:tenantSlug/:hotspotSlug/success" component={PortalSuccess} />
+      <Route path="/portal/:tenantSlug/:hotspotSlug/paid" component={PortalPaid} />
+      <Route path="/portal/:tenantSlug/:hotspotSlug/cancelled" component={PortalCancelled} />
       <Route path="/portal/:tenantSlug/:hotspotSlug" component={PortalIndex} />
 
       <Route path="/dashboard" component={DashboardOverview} />

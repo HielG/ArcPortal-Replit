@@ -1,10 +1,187 @@
 import { Router, type Request, type Response } from "express";
-import { db, tenantsTable, hotspotsTable, sessionsTable, transactionsTable } from "@workspace/db";
+import {
+  db, tenantsTable, hotspotsTable, sessionsTable, transactionsTable, pendingPaymentsTable,
+} from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { nanoid } from "../lib/nanoid";
 
 const router = Router();
 
+// ─── Helpers ───────────────────────────────────────────────────────────────
+
+function xenditAuthHeader(): string {
+  const key = process.env["XENDIT_SECRET_KEY"] ?? "";
+  return `Basic ${Buffer.from(`${key}:`).toString("base64")}`;
+}
+
+// Maps our internal payment method to Xendit's payment_methods filter array.
+// Xendit's hosted checkout always lets the user choose, but we can pre-filter.
+const XENDIT_METHOD_MAP: Record<string, string> = {
+  GCASH: "GCASH",
+  MAYA: "PAYMAYA",
+  CARD: "CREDIT_CARD",
+};
+
+// ─── POST /portal/:tenantSlug/:hotspotSlug/payment ─────────────────────────
+// Creates a Xendit hosted-invoice and a pending_payments row, returns the
+// Xendit invoice URL for the frontend to redirect the client to.
+router.post("/:tenantSlug/:hotspotSlug/payment", async (req: Request, res: Response): Promise<void> => {
+  const secretKey = process.env["XENDIT_SECRET_KEY"];
+  if (!secretKey) {
+    res.status(503).json({ error: "Payment gateway not configured. Please contact the operator." });
+    return;
+  }
+
+  const { tenantSlug, hotspotSlug } = req.params as { tenantSlug: string; hotspotSlug: string };
+
+  const [tenant] = await db.select().from(tenantsTable).where(eq(tenantsTable.slug, tenantSlug));
+  if (!tenant) { res.status(404).json({ error: "Tenant not found" }); return; }
+
+  const [hotspot] = await db
+    .select()
+    .from(hotspotsTable)
+    .where(and(eq(hotspotsTable.tenantId, tenant.id), eq(hotspotsTable.slug, hotspotSlug)));
+  if (!hotspot) { res.status(404).json({ error: "Hotspot not found" }); return; }
+
+  const {
+    durationHours, speedMbps, paymentMethod, amount, voucherCode, frontendBaseUrl,
+  } = req.body as {
+    durationHours: number;
+    speedMbps: number;
+    paymentMethod: string;
+    amount: number;
+    voucherCode?: string;
+    frontendBaseUrl: string;
+  };
+
+  if (!durationHours || !speedMbps || !paymentMethod || !amount || !frontendBaseUrl) {
+    res.status(400).json({ error: "Missing required fields" });
+    return;
+  }
+
+  const pendingId = `pp-${nanoid(12)}`;
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour to complete payment
+
+  const base = frontendBaseUrl.replace(/\/$/, "");
+  const successUrl = `${base}/portal/${tenantSlug}/${hotspotSlug}/paid?id=${pendingId}`;
+  const failureUrl = `${base}/portal/${tenantSlug}/${hotspotSlug}/cancelled`;
+
+  const xenditPaymentMethods = XENDIT_METHOD_MAP[paymentMethod]
+    ? [XENDIT_METHOD_MAP[paymentMethod]]
+    : undefined;
+
+  let xenditResponse: { id: string; invoice_url: string };
+  try {
+    const resp = await fetch("https://api.xendit.co/v2/invoices", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: xenditAuthHeader(),
+      },
+      body: JSON.stringify({
+        external_id: pendingId,
+        amount,
+        currency: "PHP",
+        description: `WiFi Access — ${durationHours < 24 ? `${durationHours} hr${durationHours !== 1 ? "s" : ""}` : `${Math.round(durationHours / 24)} day${Math.round(durationHours / 24) !== 1 ? "s" : ""}`} @ ${speedMbps} Mbps`,
+        success_redirect_url: successUrl,
+        failure_redirect_url: failureUrl,
+        ...(xenditPaymentMethods ? { payment_methods: xenditPaymentMethods } : {}),
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    if (!resp.ok) {
+      const errBody = await resp.text();
+      console.error("Xendit invoice creation failed:", resp.status, errBody);
+      res.status(502).json({ error: "Payment gateway error. Please try again." });
+      return;
+    }
+
+    xenditResponse = await resp.json() as { id: string; invoice_url: string };
+  } catch (err) {
+    console.error("Xendit request error:", err);
+    res.status(502).json({ error: "Payment gateway unreachable. Please try again." });
+    return;
+  }
+
+  await db.insert(pendingPaymentsTable).values({
+    id: pendingId,
+    tenantId: tenant.id,
+    hotspotId: hotspot.id,
+    tenantSlug,
+    hotspotSlug,
+    xenditInvoiceId: xenditResponse.id,
+    xenditInvoiceUrl: xenditResponse.invoice_url,
+    durationHours,
+    speedMbps,
+    amount,
+    paymentMethod,
+    voucherCode: voucherCode ?? null,
+    status: "PENDING",
+    expiresAt,
+  });
+
+  res.status(201).json({
+    pendingPaymentId: pendingId,
+    invoiceUrl: xenditResponse.invoice_url,
+  });
+});
+
+// ─── GET /portal/payment-status/:pendingId ─────────────────────────────────
+// Polled by the /paid page to detect when the webhook has confirmed the payment.
+router.get("/payment-status/:pendingId", async (req: Request, res: Response): Promise<void> => {
+  const { pendingId } = req.params as { pendingId: string };
+
+  const [pending] = await db
+    .select()
+    .from(pendingPaymentsTable)
+    .where(eq(pendingPaymentsTable.id, pendingId));
+
+  if (!pending) { res.status(404).json({ error: "Payment not found" }); return; }
+
+  if (pending.status !== "PAID" || !pending.sessionId) {
+    res.json({ status: pending.status });
+    return;
+  }
+
+  const [session] = await db
+    .select()
+    .from(sessionsTable)
+    .where(eq(sessionsTable.id, pending.sessionId));
+
+  if (!session) {
+    res.json({ status: "PENDING" });
+    return;
+  }
+
+  const [hotspot] = await db
+    .select()
+    .from(hotspotsTable)
+    .where(eq(hotspotsTable.id, session.hotspotId));
+
+  const [tenant] = await db
+    .select()
+    .from(tenantsTable)
+    .where(eq(tenantsTable.id, session.tenantId));
+
+  res.json({
+    status: "PAID",
+    session: {
+      sessionId: session.id,
+      tenantName: tenant?.name ?? pending.tenantSlug,
+      hotspotName: hotspot?.name ?? pending.hotspotSlug,
+      durationHours: session.durationHours,
+      speedMbps: session.speedMbps,
+      amount: session.amount,
+      paymentMethod: session.paymentMethod,
+      startedAt: session.startedAt.toISOString(),
+      expiresAt: session.expiresAt.toISOString(),
+    },
+  });
+});
+
+// ─── POST /portal/:tenantSlug/:hotspotSlug/session ─────────────────────────
+// Kept for backward-compatibility and voucher redemption (no Xendit needed).
 router.post("/:tenantSlug/:hotspotSlug/session", async (req: Request, res: Response): Promise<void> => {
   const { tenantSlug, hotspotSlug } = req.params as { tenantSlug: string; hotspotSlug: string };
 

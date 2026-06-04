@@ -5,8 +5,7 @@ import { ArcPortalLogo } from "@/components/brand/ArcPortalLogo";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Card } from "@/components/ui/card";
-import { Wifi, Clock, Zap, ShieldCheck, ChevronDown, X, Loader2 } from "lucide-react";
-import { useCreatePortalSession } from "@workspace/api-client-react";
+import { Clock, Zap, ShieldCheck, ChevronDown, X, Loader2 } from "lucide-react";
 
 const SPEED_STEPS = [2, 5, 10, 20, 30, 50, 75, 100];
 
@@ -55,8 +54,6 @@ export default function PortalIndex() {
   const speedMbps = SPEED_STEPS[speedIndex];
   const price = calculatePrice(durationHours, speedMbps);
 
-  const createSession = useCreatePortalSession();
-
   function handleConnect() {
     setPaymentOpen(true);
     setPaymentState("idle");
@@ -69,49 +66,36 @@ export default function PortalIndex() {
     setPaymentState("processing");
     setErrorMsg("");
 
-    await new Promise((r) => setTimeout(r, 1500));
+    try {
+      const base = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
+      const frontendBaseUrl = `${window.location.origin}${base}`;
 
-    const success = Math.random() < 0.9;
-    if (!success) {
-      setPaymentState("error");
-      setErrorMsg("Payment could not be completed. Please try another method.");
-      return;
-    }
-
-    const fallback = () => {
-      const sessionData = {
-        sessionId: `ARC-${Date.now().toString(36).toUpperCase()}`,
-        tenantName: "HVGTEC Demo",
-        hotspotName: hotspotSlug.replace(/-/g, " "),
-        durationHours,
-        speedMbps,
-        amount: price,
-        paymentMethod: selectedMethod,
-        startedAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + durationHours * 3600 * 1000).toISOString(),
-      };
-      setLocation(`/portal/${tenantSlug}/${hotspotSlug}/success?data=${encodeURIComponent(JSON.stringify(sessionData))}`);
-    };
-
-    createSession.mutate(
-      {
-        tenantSlug,
-        hotspotSlug,
-        data: {
+      const res = await fetch(`/api/portal/${tenantSlug}/${hotspotSlug}/payment`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           durationHours,
           speedMbps,
           paymentMethod: selectedMethod,
           amount: price,
           voucherCode: voucherCode || undefined,
-        },
-      },
-      {
-        onSuccess: (session) => {
-          setLocation(`/portal/${tenantSlug}/${hotspotSlug}/success?data=${encodeURIComponent(JSON.stringify(session))}`);
-        },
-        onError: fallback,
+          frontendBaseUrl,
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({})) as { error?: string };
+        setPaymentState("error");
+        setErrorMsg(err.error ?? "Payment could not be initiated. Please try again.");
+        return;
       }
-    );
+
+      const { invoiceUrl } = await res.json() as { invoiceUrl: string; pendingPaymentId: string };
+      window.location.href = invoiceUrl;
+    } catch {
+      setPaymentState("error");
+      setErrorMsg("Network error. Please check your connection and try again.");
+    }
   }
 
   return (
