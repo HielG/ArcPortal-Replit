@@ -5,6 +5,8 @@ import {
   useExtendSession,
   useDisconnectSession,
   getListSessionsQueryKey,
+  type ListSessionsParams,
+  type ListSessionsStatus,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -13,10 +15,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { Wifi, Zap, Clock, UserX } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Wifi, Zap, Clock, UserX, ChevronLeft, ChevronRight } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 const TENANT_ID = "t1";
+const PAGE_SIZE = 20;
 
 const METHOD_LABELS: Record<string, string> = {
   GCASH: "GCash",
@@ -42,7 +46,24 @@ function TimeRemaining({ expiresAt }: { expiresAt: string }) {
 export default function DashboardSessions() {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const { data: sessions, isLoading } = useListSessions(TENANT_ID, { query: { queryKey: getListSessionsQueryKey(TENANT_ID) } });
+
+  const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+
+  const params: ListSessionsParams = {
+    page,
+    limit: PAGE_SIZE,
+    ...(statusFilter !== "all" ? { status: statusFilter as ListSessionsStatus } : {}),
+  };
+
+  const { data: result, isLoading } = useListSessions(TENANT_ID, params, {
+    query: { queryKey: getListSessionsQueryKey(TENANT_ID, params) },
+  });
+
+  const sessions = result?.data ?? [];
+  const total = result?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
   const extendSession = useExtendSession();
   const disconnectSession = useDisconnectSession();
 
@@ -50,6 +71,11 @@ export default function DashboardSessions() {
   const [disconnectOpen, setDisconnectOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [additionalHours, setAdditionalHours] = useState(1);
+
+  function handleStatusChange(value: string) {
+    setStatusFilter(value);
+    setPage(1);
+  }
 
   function handleExtend() {
     if (!selectedId) return;
@@ -81,9 +107,29 @@ export default function DashboardSessions() {
 
   return (
     <DashboardLayout>
-      <div className="mb-8">
+      <div className="mb-6">
         <h1 className="text-3xl font-bold tracking-tight">Sessions</h1>
         <p className="text-muted-foreground text-sm mt-1">View and manage live WiFi sessions</p>
+      </div>
+
+      <div className="flex items-center gap-3 mb-4">
+        <div className="flex items-center gap-2">
+          <Label className="text-sm text-muted-foreground whitespace-nowrap">Status</Label>
+          <Select value={statusFilter} onValueChange={handleStatusChange}>
+            <SelectTrigger className="w-40 h-8 text-sm" data-testid="filter-status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="ACTIVE">Active</SelectItem>
+              <SelectItem value="EXPIRED">Expired</SelectItem>
+              <SelectItem value="DISCONNECTED">Disconnected</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <span className="ml-auto text-sm text-muted-foreground">
+          {total} session{total !== 1 ? "s" : ""}
+        </span>
       </div>
 
       <div className="bg-card rounded-2xl border shadow-sm overflow-hidden">
@@ -108,7 +154,13 @@ export default function DashboardSessions() {
                   ))}
                 </TableRow>
               ))
-            ) : sessions?.map((s) => (
+            ) : sessions.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={7} className="text-center py-10 text-muted-foreground text-sm">
+                  No sessions found
+                </TableCell>
+              </TableRow>
+            ) : sessions.map((s) => (
               <TableRow key={s.id} data-testid={`row-session-${s.id}`}>
                 <TableCell className="text-sm">
                   <div className="font-mono text-xs text-muted-foreground">{s.deviceMac ?? "—"}</div>
@@ -159,6 +211,32 @@ export default function DashboardSessions() {
           </TableBody>
         </Table>
       </div>
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between mt-4">
+          <span className="text-sm text-muted-foreground">
+            Page {page} of {totalPages}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline" size="sm"
+              onClick={() => setPage(p => Math.max(1, p - 1))}
+              disabled={page <= 1}
+              data-testid="pagination-prev"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </Button>
+            <Button
+              variant="outline" size="sm"
+              onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+              disabled={page >= totalPages}
+              data-testid="pagination-next"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </Button>
+          </div>
+        </div>
+      )}
 
       <Dialog open={extendOpen} onOpenChange={setExtendOpen}>
         <DialogContent className="rounded-2xl max-w-sm">

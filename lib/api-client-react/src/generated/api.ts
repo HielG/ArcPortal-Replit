@@ -26,6 +26,10 @@ import type {
   HotspotInput,
   HotspotStat,
   HotspotUpdate,
+  ListSessionsParams,
+  ListTransactionsParams,
+  PaginatedSessionList,
+  PaginatedTransactionList,
   Plan,
   PlanInput,
   PlanUpdate,
@@ -34,8 +38,7 @@ import type {
   RevenueDataPoint,
   Session,
   SessionExtend,
-  Tenant,
-  Transaction
+  Tenant
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -1112,20 +1115,29 @@ export const useDeletePlan = <TError = ErrorType<unknown>,
       return useMutation(getDeletePlanMutationOptions(options));
     }
 
-export const getListSessionsUrl = (tenantId: string,) => {
+export const getListSessionsUrl = (tenantId: string,
+    params?: ListSessionsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/tenants/${tenantId}/sessions`
+  return stringifiedParams.length > 0 ? `/api/tenants/${tenantId}/sessions?${stringifiedParams}` : `/api/tenants/${tenantId}/sessions`
 }
 
 /**
  * @summary List sessions for a tenant
  */
-export const listSessions = async (tenantId: string, options?: RequestInit): Promise<Session[]> => {
+export const listSessions = async (tenantId: string,
+    params?: ListSessionsParams, options?: RequestInit): Promise<PaginatedSessionList> => {
 
-  return customFetch<Session[]>(getListSessionsUrl(tenantId),
+  return customFetch<PaginatedSessionList>(getListSessionsUrl(tenantId,params),
   {
     ...options,
     method: 'GET'
@@ -1138,23 +1150,25 @@ export const listSessions = async (tenantId: string, options?: RequestInit): Pro
 
 
 
-export const getListSessionsQueryKey = (tenantId: string,) => {
+export const getListSessionsQueryKey = (tenantId: string,
+    params?: ListSessionsParams,) => {
     return [
-    `/api/tenants/${tenantId}/sessions`
+    `/api/tenants/${tenantId}/sessions`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getListSessionsQueryOptions = <TData = Awaited<ReturnType<typeof listSessions>>, TError = ErrorType<unknown>>(tenantId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSessions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getListSessionsQueryOptions = <TData = Awaited<ReturnType<typeof listSessions>>, TError = ErrorType<unknown>>(tenantId: string,
+    params?: ListSessionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSessions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListSessionsQueryKey(tenantId);
+  const queryKey =  queryOptions?.queryKey ?? getListSessionsQueryKey(tenantId,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSessions>>> = ({ signal }) => listSessions(tenantId, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSessions>>> = ({ signal }) => listSessions(tenantId,params, { signal, ...requestOptions });
 
 
 
@@ -1172,11 +1186,12 @@ export type ListSessionsQueryError = ErrorType<unknown>
  */
 
 export function useListSessions<TData = Awaited<ReturnType<typeof listSessions>>, TError = ErrorType<unknown>>(
- tenantId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSessions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ tenantId: string,
+    params?: ListSessionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSessions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getListSessionsQueryOptions(tenantId,options)
+  const queryOptions = getListSessionsQueryOptions(tenantId,params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
@@ -1335,20 +1350,29 @@ export const useDisconnectSession = <TError = ErrorType<unknown>,
       return useMutation(getDisconnectSessionMutationOptions(options));
     }
 
-export const getListTransactionsUrl = (tenantId: string,) => {
+export const getListTransactionsUrl = (tenantId: string,
+    params?: ListTransactionsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/tenants/${tenantId}/transactions`
+  return stringifiedParams.length > 0 ? `/api/tenants/${tenantId}/transactions?${stringifiedParams}` : `/api/tenants/${tenantId}/transactions`
 }
 
 /**
  * @summary List transactions for a tenant
  */
-export const listTransactions = async (tenantId: string, options?: RequestInit): Promise<Transaction[]> => {
+export const listTransactions = async (tenantId: string,
+    params?: ListTransactionsParams, options?: RequestInit): Promise<PaginatedTransactionList> => {
 
-  return customFetch<Transaction[]>(getListTransactionsUrl(tenantId),
+  return customFetch<PaginatedTransactionList>(getListTransactionsUrl(tenantId,params),
   {
     ...options,
     method: 'GET'
@@ -1361,23 +1385,25 @@ export const listTransactions = async (tenantId: string, options?: RequestInit):
 
 
 
-export const getListTransactionsQueryKey = (tenantId: string,) => {
+export const getListTransactionsQueryKey = (tenantId: string,
+    params?: ListTransactionsParams,) => {
     return [
-    `/api/tenants/${tenantId}/transactions`
+    `/api/tenants/${tenantId}/transactions`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getListTransactionsQueryOptions = <TData = Awaited<ReturnType<typeof listTransactions>>, TError = ErrorType<unknown>>(tenantId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTransactions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getListTransactionsQueryOptions = <TData = Awaited<ReturnType<typeof listTransactions>>, TError = ErrorType<unknown>>(tenantId: string,
+    params?: ListTransactionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTransactions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListTransactionsQueryKey(tenantId);
+  const queryKey =  queryOptions?.queryKey ?? getListTransactionsQueryKey(tenantId,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listTransactions>>> = ({ signal }) => listTransactions(tenantId, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listTransactions>>> = ({ signal }) => listTransactions(tenantId,params, { signal, ...requestOptions });
 
 
 
@@ -1395,11 +1421,12 @@ export type ListTransactionsQueryError = ErrorType<unknown>
  */
 
 export function useListTransactions<TData = Awaited<ReturnType<typeof listTransactions>>, TError = ErrorType<unknown>>(
- tenantId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTransactions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ tenantId: string,
+    params?: ListTransactionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTransactions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getListTransactionsQueryOptions(tenantId,options)
+  const queryOptions = getListTransactionsQueryOptions(tenantId,params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

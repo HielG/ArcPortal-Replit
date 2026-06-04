@@ -271,7 +271,24 @@ export const ListSessionsParams = zod.object({
   "tenantId": zod.coerce.string()
 })
 
-export const ListSessionsResponseItem = zod.object({
+export const listSessionsQueryPageDefault = 1;
+
+export const listSessionsQueryLimitDefault = 50;
+export const listSessionsQueryLimitMax = 200;
+
+
+
+export const ListSessionsQueryParams = zod.object({
+  "status": zod.enum(['ACTIVE', 'EXPIRED', 'DISCONNECTED']).optional(),
+  "hotspotId": zod.coerce.string().optional(),
+  "from": zod.coerce.string().optional(),
+  "to": zod.coerce.string().optional(),
+  "page": zod.coerce.number().min(1).default(listSessionsQueryPageDefault),
+  "limit": zod.coerce.number().min(1).max(listSessionsQueryLimitMax).default(listSessionsQueryLimitDefault)
+})
+
+export const ListSessionsResponse = zod.object({
+  "data": zod.array(zod.object({
   "id": zod.string(),
   "tenantId": zod.string(),
   "hotspotId": zod.string(),
@@ -286,8 +303,11 @@ export const ListSessionsResponseItem = zod.object({
   "paymentMethod": zod.enum(['GCASH', 'MAYA', 'CARD', 'VOUCHER']),
   "amount": zod.number().optional(),
   "createdAt": zod.string()
+})),
+  "total": zod.number(),
+  "page": zod.number(),
+  "limit": zod.number()
 })
-export const ListSessionsResponse = zod.array(ListSessionsResponseItem)
 
 
 /**
@@ -353,7 +373,24 @@ export const ListTransactionsParams = zod.object({
   "tenantId": zod.coerce.string()
 })
 
-export const ListTransactionsResponseItem = zod.object({
+export const listTransactionsQueryPageDefault = 1;
+
+export const listTransactionsQueryLimitDefault = 50;
+export const listTransactionsQueryLimitMax = 200;
+
+
+
+export const ListTransactionsQueryParams = zod.object({
+  "status": zod.enum(['PENDING', 'SUCCESS', 'FAILED', 'REFUNDED']).optional(),
+  "hotspotId": zod.coerce.string().optional(),
+  "from": zod.coerce.string().optional(),
+  "to": zod.coerce.string().optional(),
+  "page": zod.coerce.number().min(1).default(listTransactionsQueryPageDefault),
+  "limit": zod.coerce.number().min(1).max(listTransactionsQueryLimitMax).default(listTransactionsQueryLimitDefault)
+})
+
+export const ListTransactionsResponse = zod.object({
+  "data": zod.array(zod.object({
   "id": zod.string(),
   "tenantId": zod.string(),
   "hotspotId": zod.string(),
@@ -365,8 +402,11 @@ export const ListTransactionsResponseItem = zod.object({
   "status": zod.enum(['PENDING', 'SUCCESS', 'FAILED', 'REFUNDED']),
   "reference": zod.string().nullish(),
   "createdAt": zod.string()
+})),
+  "total": zod.number(),
+  "page": zod.number(),
+  "limit": zod.number()
 })
-export const ListTransactionsResponse = zod.array(ListTransactionsResponseItem)
 
 
 /**

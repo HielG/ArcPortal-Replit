@@ -24,13 +24,13 @@ export default function DashboardAnalytics() {
   const { data: topHotspots, isLoading: topLoading } = useGetTopHotspots(TENANT_ID, {
     query: { queryKey: getGetTopHotspotsQueryKey(TENANT_ID) },
   });
-  const { data: sessions } = useListSessions(TENANT_ID, {
-    query: { queryKey: getListSessionsQueryKey(TENANT_ID) },
+  const { data: sessionsResult } = useListSessions(TENANT_ID, { limit: 200 }, {
+    query: { queryKey: getListSessionsQueryKey(TENANT_ID, { limit: 200 }) },
   });
 
-  const pieData = sessions
+  const pieData = sessionsResult?.data
     ? Object.entries(
-        sessions.reduce((acc, s) => {
+        sessionsResult.data.reduce((acc, s) => {
           acc[s.paymentMethod] = (acc[s.paymentMethod] ?? 0) + 1;
           return acc;
         }, {} as Record<string, number>)

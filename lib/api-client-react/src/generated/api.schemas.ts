@@ -248,6 +248,20 @@ export interface PortalSessionInput {
   ipAddress?: string;
 }
 
+export interface PaginatedSessionList {
+  data: Session[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface PaginatedTransactionList {
+  data: Transaction[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
 export interface PortalSessionResult {
   sessionId: string;
   tenantName: string;
@@ -259,4 +273,55 @@ export interface PortalSessionResult {
   startedAt: string;
   expiresAt: string;
 }
+
+export type ListSessionsParams = {
+status?: ListSessionsStatus;
+hotspotId?: string;
+from?: string;
+to?: string;
+/**
+ * @minimum 1
+ */
+page?: number;
+/**
+ * @minimum 1
+ * @maximum 200
+ */
+limit?: number;
+};
+
+export type ListSessionsStatus = typeof ListSessionsStatus[keyof typeof ListSessionsStatus];
+
+
+export const ListSessionsStatus = {
+  ACTIVE: 'ACTIVE',
+  EXPIRED: 'EXPIRED',
+  DISCONNECTED: 'DISCONNECTED',
+} as const;
+
+export type ListTransactionsParams = {
+status?: ListTransactionsStatus;
+hotspotId?: string;
+from?: string;
+to?: string;
+/**
+ * @minimum 1
+ */
+page?: number;
+/**
+ * @minimum 1
+ * @maximum 200
+ */
+limit?: number;
+};
+
+export type ListTransactionsStatus = typeof ListTransactionsStatus[keyof typeof ListTransactionsStatus];
+
+
+export const ListTransactionsStatus = {
+  PENDING: 'PENDING',
+  SUCCESS: 'SUCCESS',
+  FAILED: 'FAILED',
+  REFUNDED: 'REFUNDED',
+} as const;
 
