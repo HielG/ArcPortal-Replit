@@ -311,6 +311,27 @@ export const ListSessionsResponse = zod.object({
 
 
 /**
+ * @summary Get sessions expiring within the configured threshold
+ */
+export const GetExpiringSessionsParams = zod.object({
+  "tenantId": zod.coerce.string()
+})
+
+export const GetExpiringSessionsResponse = zod.object({
+  "thresholdMinutes": zod.number(),
+  "count": zod.number(),
+  "sessions": zod.array(zod.object({
+  "id": zod.string(),
+  "hotspotId": zod.string(),
+  "hotspotName": zod.string(),
+  "deviceMac": zod.string().nullish(),
+  "ipAddress": zod.string().nullish(),
+  "expiresAt": zod.string()
+}))
+})
+
+
+/**
  * @summary Extend a session duration
  */
 export const ExtendSessionParams = zod.object({

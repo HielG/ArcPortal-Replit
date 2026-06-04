@@ -388,6 +388,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/PaginatedSessionList"
 
+  /tenants/{tenantId}/sessions/expiring-soon:
+    get:
+      operationId: getExpiringSessions
+      tags: [sessions]
+      summary: Get sessions expiring within the configured threshold
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Sessions expiring soon
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpiringSoonResult"
+
   /tenants/{tenantId}/sessions/{sessionId}/extend:
     post:
       operationId: extendSession
@@ -843,6 +862,36 @@ components:
         status:
           type: string
           enum: [ONLINE, OFFLINE, DEGRADED]
+
+    ExpiringSoonSession:
+      type: object
+      required: [id, hotspotId, hotspotName, expiresAt]
+      properties:
+        id:
+          type: string
+        hotspotId:
+          type: string
+        hotspotName:
+          type: string
+        deviceMac:
+          type: ["string", "null"]
+        ipAddress:
+          type: ["string", "null"]
+        expiresAt:
+          type: string
+
+    ExpiringSoonResult:
+      type: object
+      required: [thresholdMinutes, count, sessions]
+      properties:
+        thresholdMinutes:
+          type: integer
+        count:
+          type: integer
+        sessions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExpiringSoonSession"
 
     PortalSessionInput:
       type: object

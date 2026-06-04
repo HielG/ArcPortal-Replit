@@ -7,6 +7,8 @@
  */
 
 export * from './dashboardOverview';
+export * from './expiringSoonResult';
+export * from './expiringSoonSession';
 export * from './healthStatus';
 export * from './hotspot';
 export * from './hotspotInput';

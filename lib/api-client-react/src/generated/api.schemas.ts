@@ -228,6 +228,23 @@ export interface HotspotStat {
   status: HotspotStatStatus;
 }
 
+export interface ExpiringSoonSession {
+  id: string;
+  hotspotId: string;
+  hotspotName: string;
+  /** @nullable */
+  deviceMac?: string | null;
+  /** @nullable */
+  ipAddress?: string | null;
+  expiresAt: string;
+}
+
+export interface ExpiringSoonResult {
+  thresholdMinutes: number;
+  count: number;
+  sessions: ExpiringSoonSession[];
+}
+
 export type PortalSessionInputPaymentMethod = typeof PortalSessionInputPaymentMethod[keyof typeof PortalSessionInputPaymentMethod];
 
 

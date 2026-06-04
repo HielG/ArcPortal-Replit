@@ -21,6 +21,7 @@ import type {
 
 import type {
   DashboardOverview,
+  ExpiringSoonResult,
   HealthStatus,
   Hotspot,
   HotspotInput,
@@ -1192,6 +1193,83 @@ export function useListSessions<TData = Awaited<ReturnType<typeof listSessions>>
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getListSessionsQueryOptions(tenantId,params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetExpiringSessionsUrl = (tenantId: string,) => {
+
+
+
+
+  return `/api/tenants/${tenantId}/sessions/expiring-soon`
+}
+
+/**
+ * @summary Get sessions expiring within the configured threshold
+ */
+export const getExpiringSessions = async (tenantId: string, options?: RequestInit): Promise<ExpiringSoonResult> => {
+
+  return customFetch<ExpiringSoonResult>(getGetExpiringSessionsUrl(tenantId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetExpiringSessionsQueryKey = (tenantId: string,) => {
+    return [
+    `/api/tenants/${tenantId}/sessions/expiring-soon`
+    ] as const;
+    }
+
+
+export const getGetExpiringSessionsQueryOptions = <TData = Awaited<ReturnType<typeof getExpiringSessions>>, TError = ErrorType<unknown>>(tenantId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getExpiringSessions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetExpiringSessionsQueryKey(tenantId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getExpiringSessions>>> = ({ signal }) => getExpiringSessions(tenantId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(tenantId), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getExpiringSessions>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetExpiringSessionsQueryResult = NonNullable<Awaited<ReturnType<typeof getExpiringSessions>>>
+export type GetExpiringSessionsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get sessions expiring within the configured threshold
+ */
+
+export function useGetExpiringSessions<TData = Awaited<ReturnType<typeof getExpiringSessions>>, TError = ErrorType<unknown>>(
+ tenantId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getExpiringSessions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetExpiringSessionsQueryOptions(tenantId,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

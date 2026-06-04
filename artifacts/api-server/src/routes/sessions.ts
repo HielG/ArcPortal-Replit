@@ -1,6 +1,16 @@
 import { Router, type Request, type Response } from "express";
 import { db, sessionsTable, hotspotsTable } from "@workspace/db";
-import { eq, and, gte, lte, count } from "drizzle-orm";
+import { eq, and, gte, lte, count, sql } from "drizzle-orm";
+
+const DEFAULT_THRESHOLD_MINUTES = 5;
+
+function getThresholdMinutes(): number {
+  const raw = process.env["EXPIRY_ALERT_THRESHOLD_MINUTES"];
+  if (!raw) return DEFAULT_THRESHOLD_MINUTES;
+  const parsed = Number(raw);
+  if (Number.isNaN(parsed) || parsed <= 0) return DEFAULT_THRESHOLD_MINUTES;
+  return parsed;
+}
 
 const router = Router({ mergeParams: true });
 
@@ -14,6 +24,37 @@ function serializeSession(s: typeof sessionsTable.$inferSelect, hotspotName: str
     updatedAt: s.updatedAt.toISOString(),
   };
 }
+
+router.get("/expiring-soon", async (req: Request, res: Response): Promise<void> => {
+  const { tenantId } = req.params as { tenantId: string };
+  const thresholdMinutes = getThresholdMinutes();
+
+  const rows = await db
+    .select({ session: sessionsTable, hotspotName: hotspotsTable.name })
+    .from(sessionsTable)
+    .leftJoin(hotspotsTable, eq(sessionsTable.hotspotId, hotspotsTable.id))
+    .where(
+      and(
+        eq(sessionsTable.tenantId, tenantId),
+        eq(sessionsTable.status, "ACTIVE"),
+        gte(sessionsTable.expiresAt, sql`now()`),
+        lte(sessionsTable.expiresAt, sql`now() + (${thresholdMinutes} || ' minutes')::interval`),
+      ),
+    );
+
+  res.json({
+    thresholdMinutes,
+    count: rows.length,
+    sessions: rows.map((r) => ({
+      id: r.session.id,
+      hotspotId: r.session.hotspotId,
+      hotspotName: r.hotspotName ?? "Unknown",
+      deviceMac: r.session.deviceMac,
+      ipAddress: r.session.ipAddress,
+      expiresAt: r.session.expiresAt.toISOString(),
+    })),
+  });
+});
 
 router.get("/", async (req: Request, res: Response): Promise<void> => {
   const { tenantId } = req.params as { tenantId: string };

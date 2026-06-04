@@ -5,9 +5,11 @@ import {
   useListHotspots,
   useExtendSession,
   useDisconnectSession,
+  useGetExpiringSessions,
   getListSessionsQueryKey,
   type ListSessionsParams,
   type ListSessionsStatus,
+  type ExpiringSoonSession,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -17,7 +19,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Wifi, Zap, Clock, UserX, ChevronLeft, ChevronRight } from "lucide-react";
+import { Wifi, Zap, Clock, UserX, ChevronLeft, ChevronRight, AlertTriangle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 const TENANT_ID = "t1";
@@ -35,6 +37,59 @@ const STATUS_STYLES: Record<string, string> = {
   EXPIRED: "bg-amber-50 text-amber-700 border-amber-200",
   DISCONNECTED: "bg-red-50 text-red-700 border-red-200",
 };
+
+function minutesUntil(expiresAt: string): number {
+  return Math.floor((new Date(expiresAt).getTime() - Date.now()) / 60000);
+}
+
+function ExpiringSoonBanner({ tenantId }: { tenantId: string }) {
+  const { data } = useGetExpiringSessions(tenantId, {
+    query: { refetchInterval: 30_000 },
+  });
+
+  if (!data || data.count === 0) return null;
+
+  const byHotspot = data.sessions.reduce<Record<string, ExpiringSoonSession[]>>((acc, s) => {
+    (acc[s.hotspotName] ??= []).push(s);
+    return acc;
+  }, {});
+
+  return (
+    <div
+      data-testid="expiring-soon-banner"
+      className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 shadow-sm"
+    >
+      <div className="flex items-start gap-2.5">
+        <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600" />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-amber-800">
+            {data.count} session{data.count !== 1 ? "s" : ""} expiring within {data.thresholdMinutes} minute{data.thresholdMinutes !== 1 ? "s" : ""}
+          </p>
+          <div className="mt-1.5 flex flex-wrap gap-x-6 gap-y-1">
+            {Object.entries(byHotspot).map(([hotspot, sessions]) => (
+              <div key={hotspot} className="flex items-center gap-1.5 text-xs text-amber-700">
+                <Wifi className="h-3 w-3 flex-shrink-0" />
+                <span className="font-medium">{hotspot}:</span>
+                <span>
+                  {sessions.map((s, i) => {
+                    const mins = minutesUntil(s.expiresAt);
+                    const label = s.deviceMac ?? s.ipAddress ?? s.id.slice(0, 8);
+                    return (
+                      <span key={s.id}>
+                        {i > 0 ? ", " : ""}
+                        {label} ({mins}m)
+                      </span>
+                    );
+                  })}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function TimeRemaining({ expiresAt }: { expiresAt: string }) {
   const ms = new Date(expiresAt).getTime() - Date.now();
@@ -145,6 +200,8 @@ export default function DashboardSessions() {
         <h1 className="text-3xl font-bold tracking-tight">Sessions</h1>
         <p className="text-muted-foreground text-sm mt-1">View and manage live WiFi sessions</p>
       </div>
+
+      <ExpiringSoonBanner tenantId={TENANT_ID} />
 
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <div className="flex items-center gap-2">
