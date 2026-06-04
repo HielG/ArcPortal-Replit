@@ -9,7 +9,6 @@ const router = Router();
 
 // ─── Pricing (must match portal/index.tsx calculatePrice) ──────────────────
 // Server is the source of truth — client-supplied amount is always discarded.
-
 function calculatePrice(durationHours: number, speedMbps: number): number {
   const baseHourlyRate = 12;
   const speedMultiplier = Math.max(speedMbps / 10, 0.5);
@@ -22,13 +21,11 @@ function calculatePrice(durationHours: number, speedMbps: number): number {
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
-
 function xenditAuthHeader(): string {
   const key = process.env["XENDIT_SECRET_KEY"] ?? "";
   return `Basic ${Buffer.from(`${key}:`).toString("base64")}`;
 }
 
-// Maps our internal payment method to Xendit's payment_methods filter array.
 const XENDIT_METHOD_MAP: Record<string, string> = {
   GCASH: "GCASH",
   MAYA: "PAYMAYA",
@@ -38,10 +35,21 @@ const XENDIT_METHOD_MAP: Record<string, string> = {
 const VALID_SPEED_STEPS = new Set([2, 5, 10, 20, 30, 50, 75, 100]);
 const VALID_PAYMENT_METHODS = new Set(["GCASH", "MAYA", "CARD"]);
 
+// Build the router authorization URL from a hotspot's template, substituting
+// {mac}, {ip}, and {redirect} placeholders.
+function buildRouterAuthUrl(
+  template: string,
+  mac: string | null | undefined,
+  ip: string | null | undefined,
+  originalUrl: string | null | undefined,
+): string {
+  return template
+    .replace("{mac}", encodeURIComponent(mac ?? ""))
+    .replace("{ip}", encodeURIComponent(ip ?? ""))
+    .replace("{redirect}", encodeURIComponent(originalUrl ?? ""));
+}
+
 // ─── POST /portal/:tenantSlug/:hotspotSlug/payment ─────────────────────────
-// Creates a Xendit hosted-invoice and a pending_payments row, returns the
-// Xendit invoice URL for the frontend to redirect the client to.
-// Amount is always derived server-side — client-supplied value is ignored.
 router.post("/:tenantSlug/:hotspotSlug/payment", async (req: Request, res: Response): Promise<void> => {
   const secretKey = process.env["XENDIT_SECRET_KEY"];
   if (!secretKey) {
@@ -60,15 +68,20 @@ router.post("/:tenantSlug/:hotspotSlug/payment", async (req: Request, res: Respo
     .where(and(eq(hotspotsTable.tenantId, tenant.id), eq(hotspotsTable.slug, hotspotSlug)));
   if (!hotspot) { res.status(404).json({ error: "Hotspot not found" }); return; }
 
-  const { durationHours, speedMbps, paymentMethod, voucherCode, frontendBaseUrl } = req.body as {
+  const {
+    durationHours, speedMbps, paymentMethod, voucherCode, frontendBaseUrl,
+    deviceMac, deviceIp, originalUrl,
+  } = req.body as {
     durationHours: number;
     speedMbps: number;
     paymentMethod: string;
     voucherCode?: string;
     frontendBaseUrl: string;
+    deviceMac?: string;
+    deviceIp?: string;
+    originalUrl?: string;
   };
 
-  // Validate all parameters server-side
   if (!durationHours || !speedMbps || !paymentMethod || !frontendBaseUrl) {
     res.status(400).json({ error: "Missing required fields" });
     return;
@@ -90,7 +103,7 @@ router.post("/:tenantSlug/:hotspotSlug/payment", async (req: Request, res: Respo
   const amount = calculatePrice(durationHours, speedMbps);
 
   const pendingId = `pp-${nanoid(12)}`;
-  const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour to complete payment
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
 
   const base = frontendBaseUrl.replace(/\/$/, "");
   const successUrl = `${base}/portal/${tenantSlug}/${hotspotSlug}/paid?id=${pendingId}`;
@@ -108,10 +121,7 @@ router.post("/:tenantSlug/:hotspotSlug/payment", async (req: Request, res: Respo
   try {
     const resp = await fetch("https://api.xendit.co/v2/invoices", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: xenditAuthHeader(),
-      },
+      headers: { "Content-Type": "application/json", Authorization: xenditAuthHeader() },
       body: JSON.stringify({
         external_id: pendingId,
         amount,
@@ -152,17 +162,16 @@ router.post("/:tenantSlug/:hotspotSlug/payment", async (req: Request, res: Respo
     paymentMethod,
     voucherCode: voucherCode ?? null,
     status: "PENDING",
+    deviceMac: deviceMac ?? null,
+    deviceIp: deviceIp ?? null,
+    originalUrl: originalUrl ?? null,
     expiresAt,
   });
 
-  res.status(201).json({
-    pendingPaymentId: pendingId,
-    invoiceUrl: xenditResponse.invoice_url,
-  });
+  res.status(201).json({ pendingPaymentId: pendingId, invoiceUrl: xenditResponse.invoice_url });
 });
 
 // ─── GET /portal/payment-status/:pendingId ─────────────────────────────────
-// Polled by the /paid page to detect when the webhook has confirmed the payment.
 router.get("/payment-status/:pendingId", async (req: Request, res: Response): Promise<void> => {
   const { pendingId } = req.params as { pendingId: string };
 
@@ -178,31 +187,23 @@ router.get("/payment-status/:pendingId", async (req: Request, res: Response): Pr
     return;
   }
 
-  const [session] = await db
-    .select()
-    .from(sessionsTable)
-    .where(eq(sessionsTable.id, pending.sessionId));
+  const [session] = await db.select().from(sessionsTable).where(eq(sessionsTable.id, pending.sessionId));
+  if (!session) { res.json({ status: "PENDING" }); return; }
 
-  if (!session) {
-    res.json({ status: "PENDING" });
-    return;
-  }
+  const [hotspot] = await db.select().from(hotspotsTable).where(eq(hotspotsTable.id, session.hotspotId));
+  const [tenant] = await db.select().from(tenantsTable).where(eq(tenantsTable.id, session.tenantId));
 
-  const [hotspot] = await db
-    .select()
-    .from(hotspotsTable)
-    .where(eq(hotspotsTable.id, session.hotspotId));
-
-  const [tenant2] = await db
-    .select()
-    .from(tenantsTable)
-    .where(eq(tenantsTable.id, session.tenantId));
+  // Build router auth URL if the hotspot has a template configured
+  const routerAuthUrl = hotspot?.routerAuthUrlTemplate
+    ? buildRouterAuthUrl(hotspot.routerAuthUrlTemplate, pending.deviceMac, pending.deviceIp, pending.originalUrl)
+    : null;
 
   res.json({
     status: "PAID",
+    routerAuthUrl,
     session: {
       sessionId: session.id,
-      tenantName: tenant2?.name ?? pending.tenantSlug,
+      tenantName: tenant?.name ?? pending.tenantSlug,
       hotspotName: hotspot?.name ?? pending.hotspotSlug,
       durationHours: session.durationHours,
       speedMbps: session.speedMbps,
@@ -215,7 +216,6 @@ router.get("/payment-status/:pendingId", async (req: Request, res: Response): Pr
 });
 
 // ─── POST /portal/:tenantSlug/:hotspotSlug/session ─────────────────────────
-// Kept for backward-compatibility and voucher redemption (no Xendit needed).
 router.post("/:tenantSlug/:hotspotSlug/session", async (req: Request, res: Response): Promise<void> => {
   const { tenantSlug, hotspotSlug } = req.params as { tenantSlug: string; hotspotSlug: string };
 

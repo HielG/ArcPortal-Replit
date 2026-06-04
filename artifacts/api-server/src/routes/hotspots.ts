@@ -49,7 +49,7 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
 });
 
 router.get("/by-slug/:hotspotSlug", async (req: Request, res: Response): Promise<void> => {
-  const { tenantId, hotspotSlug } = req.params as { tenantId: string; hotspotSlug: string };
+  const { tenantId, hotspotSlug } = req.params as { tenantId: string; hotspotId: string; hotspotSlug: string };
   const tenantSlug = await getTenantSlug(tenantId);
   if (!tenantSlug) { res.status(404).json({ error: "Tenant not found" }); return; }
   const [h] = await db
@@ -76,7 +76,7 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
   const { tenantId } = req.params as { tenantId: string };
   const tenantSlug = await getTenantSlug(tenantId);
   if (!tenantSlug) { res.status(404).json({ error: "Tenant not found" }); return; }
-  const { name, slug, location, status = "ONLINE" } = req.body;
+  const { name, slug, location, status = "ONLINE", routerAuthUrlTemplate } = req.body;
   const [h] = await db
     .insert(hotspotsTable)
     .values({
@@ -86,6 +86,7 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
       slug,
       location,
       status: status as "ONLINE" | "OFFLINE" | "DEGRADED",
+      routerAuthUrlTemplate: routerAuthUrlTemplate ?? null,
     })
     .returning();
   res.status(201).json(await buildHotspot(h, tenantSlug));
@@ -95,11 +96,15 @@ router.patch("/:hotspotId", async (req: Request, res: Response): Promise<void> =
   const { tenantId, hotspotId } = req.params as { tenantId: string; hotspotId: string };
   const tenantSlug = await getTenantSlug(tenantId);
   if (!tenantSlug) { res.status(404).json({ error: "Tenant not found" }); return; }
-  const { name, location, status } = req.body;
+  const { name, location, status, routerAuthUrlTemplate } = req.body;
   const updates: Partial<typeof hotspotsTable.$inferInsert> = { updatedAt: new Date() };
   if (name !== undefined) updates.name = name;
   if (location !== undefined) updates.location = location;
   if (status !== undefined) updates.status = status;
+  // Allow clearing the template by passing null or empty string
+  if (routerAuthUrlTemplate !== undefined) {
+    updates.routerAuthUrlTemplate = routerAuthUrlTemplate || null;
+  }
   const [h] = await db
     .update(hotspotsTable)
     .set(updates)

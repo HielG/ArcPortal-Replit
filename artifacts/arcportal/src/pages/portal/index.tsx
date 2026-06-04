@@ -35,6 +35,12 @@ export default function PortalIndex() {
   const tenantSlug = params.tenantSlug || "hvgtec-demo";
   const hotspotSlug = params.hotspotSlug || "arcportal-test";
 
+  // Capture router-injected query params (EdgeRouter / UniFi / MikroTik pattern)
+  const qs = new URLSearchParams(window.location.search);
+  const deviceMac = qs.get("mac") ?? undefined;
+  const deviceIp = qs.get("ip") ?? undefined;
+  const originalUrl = qs.get("url") ?? undefined;
+
   const [durationMode, setDurationMode] = useState<DurationMode>("hrs");
   const [durationHrsVal, setDurationHrsVal] = useState(6);
   const [durationDaysVal, setDurationDaysVal] = useState(1);
@@ -77,9 +83,11 @@ export default function PortalIndex() {
           durationHours,
           speedMbps,
           paymentMethod: selectedMethod,
-          amount: price,
           voucherCode: voucherCode || undefined,
           frontendBaseUrl,
+          deviceMac,
+          deviceIp,
+          originalUrl,
         }),
       });
 

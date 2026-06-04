@@ -1,0 +1,1 @@
+- [Router access grant pattern](router-access-grant.md) — cloud server cannot reach on-prem router; browser-side redirect is the correct pattern for captive portal MAC auth.

@@ -24,6 +24,10 @@ export const pendingPaymentsTable = pgTable("pending_payments", {
   voucherCode: text("voucher_code"),
   status: pendingPaymentStatusEnum("status").notNull().default("PENDING"),
   sessionId: text("session_id"),
+  // Device info captured from router redirect query params (?mac=&ip=&url=)
+  deviceMac: text("device_mac"),
+  deviceIp: text("device_ip"),
+  originalUrl: text("original_url"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   expiresAt: timestamp("expires_at").notNull(),
 }, (table) => [
