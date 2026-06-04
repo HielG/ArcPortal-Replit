@@ -1,4 +1,4 @@
-import { db, sessionsTable } from "@workspace/db";
+import { db, sessionsTable, tenantSettingsTable } from "@workspace/db";
 import { eq, and, gte, lte, sql } from "drizzle-orm";
 import { logger } from "../lib/logger";
 
@@ -7,7 +7,21 @@ const DEFAULT_INTERVAL_MS = 60_000;
 
 const alertedSessionIds = new Set<string>();
 
-function getThresholdMinutes(): number {
+async function getTenantSettings(): Promise<
+  Map<string, { thresholdMinutes: number; webhookUrl: string | null }>
+> {
+  const rows = await db.select().from(tenantSettingsTable);
+  const map = new Map<string, { thresholdMinutes: number; webhookUrl: string | null }>();
+  for (const row of rows) {
+    map.set(row.tenantId, {
+      thresholdMinutes: row.expiryAlertThresholdMinutes,
+      webhookUrl: row.expiryAlertWebhookUrl ?? null,
+    });
+  }
+  return map;
+}
+
+function getEnvThresholdMinutes(): number {
   const raw = process.env["EXPIRY_ALERT_THRESHOLD_MINUTES"];
   if (!raw) return DEFAULT_THRESHOLD_MINUTES;
   const parsed = Number(raw);
@@ -23,7 +37,7 @@ function getThresholdMinutes(): number {
 
 async function sendWebhook(
   webhookUrl: string,
-  sessions: { id: string; hotspotId: string; expiresAt: Date }[],
+  sessions: { id: string; tenantId: string; hotspotId: string; expiresAt: Date }[],
   thresholdMinutes: number,
 ): Promise<void> {
   const payload = {
@@ -32,6 +46,7 @@ async function sendWebhook(
     count: sessions.length,
     sessions: sessions.map((s) => ({
       id: s.id,
+      tenantId: s.tenantId,
       hotspotId: s.hotspotId,
       expiresAt: s.expiresAt.toISOString(),
     })),
@@ -63,13 +78,20 @@ async function sendWebhook(
 }
 
 async function alertExpiringSessions(): Promise<void> {
-  const thresholdMinutes = getThresholdMinutes();
-  const webhookUrl = process.env["EXPIRY_ALERT_WEBHOOK_URL"] ?? null;
-
   try {
+    const tenantSettings = await getTenantSettings();
+    const envThreshold = getEnvThresholdMinutes();
+    const envWebhookUrl = process.env["EXPIRY_ALERT_WEBHOOK_URL"] ?? null;
+
+    const maxThreshold = Math.max(
+      envThreshold,
+      ...Array.from(tenantSettings.values()).map((s) => s.thresholdMinutes),
+    );
+
     const sessions = await db
       .select({
         id: sessionsTable.id,
+        tenantId: sessionsTable.tenantId,
         hotspotId: sessionsTable.hotspotId,
         expiresAt: sessionsTable.expiresAt,
       })
@@ -80,37 +102,66 @@ async function alertExpiringSessions(): Promise<void> {
           gte(sessionsTable.expiresAt, sql`now()`),
           lte(
             sessionsTable.expiresAt,
-            sql`now() + (${thresholdMinutes} || ' minutes')::interval`,
+            sql`now() + (${maxThreshold} || ' minutes')::interval`,
           ),
         ),
       );
 
-    const newSessions = sessions.filter((s) => !alertedSessionIds.has(s.id));
-
-    if (newSessions.length === 0) return;
-
-    for (const s of newSessions) {
-      alertedSessionIds.add(s.id);
+    const sessionsByTenant = new Map<
+      string,
+      { id: string; tenantId: string; hotspotId: string; expiresAt: Date }[]
+    >();
+    for (const s of sessions) {
+      const arr = sessionsByTenant.get(s.tenantId) ?? [];
+      arr.push(s);
+      sessionsByTenant.set(s.tenantId, arr);
     }
 
-    logger.warn(
-      {
-        count: newSessions.length,
-        thresholdMinutes,
-        sessions: newSessions.map((s) => ({
-          id: s.id,
-          hotspotId: s.hotspotId,
-          expiresAt: s.expiresAt.toISOString(),
-        })),
-      },
-      "Sessions expiring soon",
-    );
+    const withinTenantThresholdIds = new Set<string>();
 
-    if (webhookUrl) {
-      await sendWebhook(webhookUrl, newSessions, thresholdMinutes);
+    for (const [tenantId, tenantSessions] of sessionsByTenant) {
+      const settings = tenantSettings.get(tenantId);
+      const thresholdMinutes = settings?.thresholdMinutes ?? envThreshold;
+      const webhookUrl = settings?.webhookUrl ?? envWebhookUrl;
+
+      const thresholdMs = thresholdMinutes * 60 * 1000;
+      const now = Date.now();
+
+      const expiringSoon = tenantSessions.filter(
+        (s) => s.expiresAt.getTime() - now <= thresholdMs,
+      );
+
+      for (const s of expiringSoon) {
+        withinTenantThresholdIds.add(s.id);
+      }
+
+      const newSessions = expiringSoon.filter((s) => !alertedSessionIds.has(s.id));
+      if (newSessions.length === 0) continue;
+
+      for (const s of newSessions) {
+        alertedSessionIds.add(s.id);
+      }
+
+      logger.warn(
+        {
+          tenantId,
+          count: newSessions.length,
+          thresholdMinutes,
+          sessions: newSessions.map((s) => ({
+            id: s.id,
+            hotspotId: s.hotspotId,
+            expiresAt: s.expiresAt.toISOString(),
+          })),
+        },
+        "Sessions expiring soon",
+      );
+
+      if (webhookUrl) {
+        await sendWebhook(webhookUrl, newSessions, thresholdMinutes);
+      }
     }
 
-    pruneAlertedSet(sessions.map((s) => s.id));
+    pruneAlertedSet([...withinTenantThresholdIds]);
   } catch (err) {
     logger.error({ err }, "Failed to check for expiring sessions");
   }
@@ -126,14 +177,11 @@ function pruneAlertedSet(currentlyExpiringSoonIds: string[]): void {
 }
 
 export function startSessionExpiryAlertJob(): void {
-  const thresholdMinutes = getThresholdMinutes();
-  const webhookUrl = process.env["EXPIRY_ALERT_WEBHOOK_URL"] ?? null;
-
   alertExpiringSessions();
   setInterval(alertExpiringSessions, DEFAULT_INTERVAL_MS);
 
   logger.info(
-    { thresholdMinutes, webhookConfigured: webhookUrl !== null },
-    "Session expiry alert job started",
+    { webhookEnvConfigured: Boolean(process.env["EXPIRY_ALERT_WEBHOOK_URL"]) },
+    "Session expiry alert job started (thresholds and webhooks loaded from DB per tenant)",
   );
 }

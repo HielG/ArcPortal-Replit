@@ -39,7 +39,9 @@ import type {
   RevenueDataPoint,
   Session,
   SessionExtend,
-  Tenant
+  Tenant,
+  TenantSettings,
+  TenantSettingsInput
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -361,6 +363,155 @@ export function useGetTenantBySlug<TData = Awaited<ReturnType<typeof getTenantBy
 
 
 
+
+export const getGetTenantSettingsUrl = (tenantId: string,) => {
+
+
+
+
+  return `/api/tenants/${tenantId}/settings`
+}
+
+/**
+ * @summary Get alert settings for a tenant
+ */
+export const getTenantSettings = async (tenantId: string, options?: RequestInit): Promise<TenantSettings> => {
+
+  return customFetch<TenantSettings>(getGetTenantSettingsUrl(tenantId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTenantSettingsQueryKey = (tenantId: string,) => {
+    return [
+    `/api/tenants/${tenantId}/settings`
+    ] as const;
+    }
+
+
+export const getGetTenantSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getTenantSettings>>, TError = ErrorType<void>>(tenantId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTenantSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTenantSettingsQueryKey(tenantId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTenantSettings>>> = ({ signal }) => getTenantSettings(tenantId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(tenantId), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTenantSettings>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetTenantSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getTenantSettings>>>
+export type GetTenantSettingsQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get alert settings for a tenant
+ */
+
+export function useGetTenantSettings<TData = Awaited<ReturnType<typeof getTenantSettings>>, TError = ErrorType<void>>(
+ tenantId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTenantSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetTenantSettingsQueryOptions(tenantId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getUpdateTenantSettingsUrl = (tenantId: string,) => {
+
+
+
+
+  return `/api/tenants/${tenantId}/settings`
+}
+
+/**
+ * @summary Update alert settings for a tenant
+ */
+export const updateTenantSettings = async (tenantId: string,
+    tenantSettingsInput: TenantSettingsInput, options?: RequestInit): Promise<TenantSettings> => {
+
+  return customFetch<TenantSettings>(getUpdateTenantSettingsUrl(tenantId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      tenantSettingsInput,)
+  }
+);}
+
+
+
+
+export const getUpdateTenantSettingsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTenantSettings>>, TError,{tenantId: string;data: BodyType<TenantSettingsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateTenantSettings>>, TError,{tenantId: string;data: BodyType<TenantSettingsInput>}, TContext> => {
+
+const mutationKey = ['updateTenantSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateTenantSettings>>, {tenantId: string;data: BodyType<TenantSettingsInput>}> = (props) => {
+          const {tenantId,data} = props ?? {};
+
+          return  updateTenantSettings(tenantId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateTenantSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateTenantSettings>>>
+    export type UpdateTenantSettingsMutationBody = BodyType<TenantSettingsInput>
+    export type UpdateTenantSettingsMutationError = ErrorType<void>
+
+    /**
+ * @summary Update alert settings for a tenant
+ */
+export const useUpdateTenantSettings = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTenantSettings>>, TError,{tenantId: string;data: BodyType<TenantSettingsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateTenantSettings>>,
+        TError,
+        {tenantId: string;data: BodyType<TenantSettingsInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateTenantSettingsMutationOptions(options));
+    }
 
 export const getListHotspotsUrl = (tenantId: string,) => {
 

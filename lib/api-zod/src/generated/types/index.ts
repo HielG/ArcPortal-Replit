@@ -36,6 +36,8 @@ export * from './sessionExtend';
 export * from './sessionPaymentMethod';
 export * from './sessionStatus';
 export * from './tenant';
+export * from './tenantSettings';
+export * from './tenantSettingsInput';
 export * from './tenantStatus';
 export * from './transaction';
 export * from './transactionPaymentMethod';

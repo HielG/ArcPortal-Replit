@@ -71,6 +71,41 @@ export const GetTenantBySlugResponse = zod.object({
 
 
 /**
+ * @summary Get alert settings for a tenant
+ */
+export const GetTenantSettingsParams = zod.object({
+  "tenantId": zod.coerce.string()
+})
+
+export const GetTenantSettingsResponse = zod.object({
+  "tenantId": zod.string(),
+  "expiryAlertThresholdMinutes": zod.number(),
+  "expiryAlertWebhookUrl": zod.string().nullish(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Update alert settings for a tenant
+ */
+export const UpdateTenantSettingsParams = zod.object({
+  "tenantId": zod.coerce.string()
+})
+
+export const UpdateTenantSettingsBody = zod.object({
+  "expiryAlertThresholdMinutes": zod.number(),
+  "expiryAlertWebhookUrl": zod.string().nullish()
+})
+
+export const UpdateTenantSettingsResponse = zod.object({
+  "tenantId": zod.string(),
+  "expiryAlertThresholdMinutes": zod.number(),
+  "expiryAlertWebhookUrl": zod.string().nullish(),
+  "updatedAt": zod.string()
+})
+
+
+/**
  * @summary List hotspots for a tenant
  */
 export const ListHotspotsParams = zod.object({

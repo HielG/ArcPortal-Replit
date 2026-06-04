@@ -1,4 +1,5 @@
 export * from "./tenants";
+export * from "./tenant_settings";
 export * from "./users";
 export * from "./hotspots";
 export * from "./plans";

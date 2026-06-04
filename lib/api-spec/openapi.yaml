@@ -96,6 +96,55 @@ paths:
         "404":
           description: Not found
 
+  # --- Tenant Settings ---
+  /tenants/{tenantId}/settings:
+    get:
+      operationId: getTenantSettings
+      tags: [tenants]
+      summary: Get alert settings for a tenant
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Tenant settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantSettings"
+        "404":
+          description: Not found
+    put:
+      operationId: updateTenantSettings
+      tags: [tenants]
+      summary: Update alert settings for a tenant
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantSettingsInput"
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantSettings"
+        "400":
+          description: Invalid input
+        "404":
+          description: Not found
+
   # --- Hotspots ---
   /tenants/{tenantId}/hotspots:
     get:
@@ -816,6 +865,28 @@ components:
           type: ["string", "null"]
         createdAt:
           type: string
+
+    TenantSettings:
+      type: object
+      required: [tenantId, expiryAlertThresholdMinutes, updatedAt]
+      properties:
+        tenantId:
+          type: string
+        expiryAlertThresholdMinutes:
+          type: integer
+        expiryAlertWebhookUrl:
+          type: ["string", "null"]
+        updatedAt:
+          type: string
+
+    TenantSettingsInput:
+      type: object
+      required: [expiryAlertThresholdMinutes]
+      properties:
+        expiryAlertThresholdMinutes:
+          type: integer
+        expiryAlertWebhookUrl:
+          type: ["string", "null"]
 
     DashboardOverview:
       type: object

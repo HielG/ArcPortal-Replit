@@ -1,16 +1,75 @@
+import { useState, useEffect } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
-import { useGetTenantBySlug, getGetTenantBySlugQueryKey } from "@workspace/api-client-react";
+import {
+  useGetTenantBySlug,
+  getGetTenantBySlugQueryKey,
+  useGetTenantSettings,
+  getGetTenantSettingsQueryKey,
+  useUpdateTenantSettings,
+} from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Building2, Wifi, Globe } from "lucide-react";
+import { Building2, Wifi, Globe, Bell, CheckCircle2, AlertCircle } from "lucide-react";
+
+const TENANT_ID = "t1";
+const TENANT_SLUG = "hvgtec-demo";
 
 export default function DashboardSettings() {
-  const { data: tenant, isLoading } = useGetTenantBySlug("hvgtec-demo", {
-    query: { queryKey: getGetTenantBySlugQueryKey("hvgtec-demo") },
+  const queryClient = useQueryClient();
+  const { data: tenant, isLoading: tenantLoading } = useGetTenantBySlug(TENANT_SLUG, {
+    query: { queryKey: getGetTenantBySlugQueryKey(TENANT_SLUG) },
   });
+
+  const { data: settings, isLoading: settingsLoading } = useGetTenantSettings(TENANT_ID, {
+    query: { queryKey: getGetTenantSettingsQueryKey(TENANT_ID) },
+  });
+
+  const { mutate: saveSettings, isPending: saving } = useUpdateTenantSettings();
+
+  const [threshold, setThreshold] = useState<string>("");
+  const [webhookUrl, setWebhookUrl] = useState<string>("");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "success" | "error">("idle");
+
+  useEffect(() => {
+    if (settings) {
+      setThreshold(String(settings.expiryAlertThresholdMinutes));
+      setWebhookUrl(settings.expiryAlertWebhookUrl ?? "");
+    }
+  }, [settings]);
+
+  function handleSaveAlerts() {
+    const parsedThreshold = Number(threshold);
+    if (!threshold || isNaN(parsedThreshold) || parsedThreshold <= 0) {
+      setSaveStatus("error");
+      setTimeout(() => setSaveStatus("idle"), 3000);
+      return;
+    }
+
+    saveSettings(
+      {
+        tenantId: TENANT_ID,
+        data: {
+          expiryAlertThresholdMinutes: parsedThreshold,
+          expiryAlertWebhookUrl: webhookUrl.trim() || null,
+        },
+      },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getGetTenantSettingsQueryKey(TENANT_ID) });
+          setSaveStatus("success");
+          setTimeout(() => setSaveStatus("idle"), 3000);
+        },
+        onError: () => {
+          setSaveStatus("error");
+          setTimeout(() => setSaveStatus("idle"), 3000);
+        },
+      },
+    );
+  }
 
   return (
     <DashboardLayout>
@@ -28,7 +87,7 @@ export default function DashboardSettings() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            {isLoading ? (
+            {tenantLoading ? (
               <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-10 bg-muted rounded-lg animate-pulse" />)}</div>
             ) : (
               <>
@@ -64,6 +123,80 @@ export default function DashboardSettings() {
           </CardContent>
         </Card>
 
+        {/* Alert Settings */}
+        <Card className="rounded-2xl shadow-sm border">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base font-bold">
+              <Bell className="w-4 h-4 text-primary" /> Session Expiry Alerts
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Configure when to alert for sessions that are about to expire and where to send webhook notifications.
+            </p>
+
+            {settingsLoading ? (
+              <div className="space-y-3">{Array.from({ length: 2 }).map((_, i) => <div key={i} className="h-10 bg-muted rounded-lg animate-pulse" />)}</div>
+            ) : (
+              <>
+                <div>
+                  <Label htmlFor="alert-threshold">Alert Threshold (minutes)</Label>
+                  <p className="text-xs text-muted-foreground mb-1.5">
+                    Sessions expiring within this many minutes will trigger an alert.
+                  </p>
+                  <Input
+                    id="alert-threshold"
+                    data-testid="input-alert-threshold"
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={threshold}
+                    onChange={(e) => setThreshold(e.target.value)}
+                    placeholder="5"
+                    className="max-w-xs"
+                  />
+                </div>
+
+                <div>
+                  <Label htmlFor="webhook-url">Webhook URL (optional)</Label>
+                  <p className="text-xs text-muted-foreground mb-1.5">
+                    A POST request with expiring session details will be sent to this URL.
+                  </p>
+                  <Input
+                    id="webhook-url"
+                    data-testid="input-webhook-url"
+                    type="url"
+                    value={webhookUrl}
+                    onChange={(e) => setWebhookUrl(e.target.value)}
+                    placeholder="https://your-system.example.com/webhook"
+                  />
+                </div>
+
+                <div className="flex items-center gap-3 pt-2">
+                  <Button
+                    onClick={handleSaveAlerts}
+                    disabled={saving}
+                    data-testid="btn-save-alert-settings"
+                  >
+                    {saving ? "Saving…" : "Save Alert Settings"}
+                  </Button>
+
+                  {saveStatus === "success" && (
+                    <span className="flex items-center gap-1.5 text-sm text-green-600" data-testid="alert-save-success">
+                      <CheckCircle2 className="w-4 h-4" /> Saved successfully
+                    </span>
+                  )}
+                  {saveStatus === "error" && (
+                    <span className="flex items-center gap-1.5 text-sm text-destructive" data-testid="alert-save-error">
+                      <AlertCircle className="w-4 h-4" /> Please enter a valid threshold (1–60 min)
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
+
         {/* Portal Preview */}
         <Card className="rounded-2xl shadow-sm border">
           <CardHeader>
@@ -74,9 +207,9 @@ export default function DashboardSettings() {
           <CardContent className="space-y-3">
             <p className="text-sm text-muted-foreground">Your public captive portal URL for end users connecting to your WiFi.</p>
             <div className="bg-muted/50 rounded-xl px-4 py-3 font-mono text-sm text-foreground break-all border border-border/50" data-testid="text-portal-url">
-              {window.location.origin}/portal/{tenant?.slug ?? "hvgtec-demo"}/&lt;hotspot-slug&gt;
+              {window.location.origin}/portal/{tenant?.slug ?? TENANT_SLUG}/&lt;hotspot-slug&gt;
             </div>
-            <Button variant="outline" size="sm" onClick={() => window.open(`/portal/${tenant?.slug ?? "hvgtec-demo"}/arcportal-test`, "_blank")}>
+            <Button variant="outline" size="sm" onClick={() => window.open(`/portal/${tenant?.slug ?? TENANT_SLUG}/arcportal-test`, "_blank")}>
               <Globe className="w-4 h-4 mr-2" /> Preview Portal
             </Button>
           </CardContent>

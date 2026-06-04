@@ -195,6 +195,20 @@ export interface Transaction {
   createdAt: string;
 }
 
+export interface TenantSettings {
+  tenantId: string;
+  expiryAlertThresholdMinutes: number;
+  /** @nullable */
+  expiryAlertWebhookUrl?: string | null;
+  updatedAt: string;
+}
+
+export interface TenantSettingsInput {
+  expiryAlertThresholdMinutes: number;
+  /** @nullable */
+  expiryAlertWebhookUrl?: string | null;
+}
+
 export interface DashboardOverview {
   revenueToday: number;
   revenueThisMonth: number;
