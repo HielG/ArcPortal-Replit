@@ -1,6 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { startSessionExpiryJob } from "./jobs/expireSessions";
+import { startSessionExpiryAlertJob } from "./jobs/alertExpiringSessions";
 
 const rawPort = process.env["PORT"];
 
@@ -24,4 +25,5 @@ app.listen(port, (err) => {
 
   logger.info({ port }, "Server listening");
   startSessionExpiryJob();
+  startSessionExpiryAlertJob();
 });
