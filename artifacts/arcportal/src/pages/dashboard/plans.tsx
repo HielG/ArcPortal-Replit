@@ -64,7 +64,7 @@ export default function DashboardPlans() {
     setOpen(true);
   }
 
-  function reCalc(f: PlanForm) {
+  function reCalc(f: PlanForm): PlanForm {
     return { ...f, price: calcPrice(f.durationHours, f.speedMbps) };
   }
 
@@ -72,12 +72,12 @@ export default function DashboardPlans() {
     const inv = () => qc.invalidateQueries({ queryKey: getListPlansQueryKey(TENANT_ID) });
     if (editId) {
       updatePlan.mutate(
-        { data: form, params: { tenantId: TENANT_ID, planId: editId } },
+        { tenantId: TENANT_ID, planId: editId, data: form },
         { onSuccess: () => { inv(); setOpen(false); toast({ title: "Plan updated" }); } }
       );
     } else {
       createPlan.mutate(
-        { data: form, params: { tenantId: TENANT_ID } },
+        { tenantId: TENANT_ID, data: form },
         { onSuccess: () => { inv(); setOpen(false); toast({ title: "Plan created" }); } }
       );
     }
@@ -85,7 +85,7 @@ export default function DashboardPlans() {
 
   function handleDelete(id: string) {
     deletePlan.mutate(
-      { params: { tenantId: TENANT_ID, planId: id } },
+      { tenantId: TENANT_ID, planId: id },
       { onSuccess: () => { qc.invalidateQueries({ queryKey: getListPlansQueryKey(TENANT_ID) }); toast({ title: "Plan deleted" }); } }
     );
   }
@@ -117,7 +117,9 @@ export default function DashboardPlans() {
           <TableBody>
             {isLoading ? (
               Array.from({ length: 3 }).map((_, i) => (
-                <TableRow key={i}>{Array.from({ length: 6 }).map((_, j) => <TableCell key={j}><div className="h-4 bg-muted rounded animate-pulse" /></TableCell>)}</TableRow>
+                <TableRow key={i}>
+                  {Array.from({ length: 6 }).map((_, j) => <TableCell key={j}><div className="h-4 bg-muted rounded animate-pulse" /></TableCell>)}
+                </TableRow>
               ))
             ) : plans?.map((p) => (
               <TableRow key={p.id} data-testid={`row-plan-${p.id}`}>
@@ -132,8 +134,12 @@ export default function DashboardPlans() {
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-1">
-                    <Button variant="ghost" size="icon" data-testid={`button-edit-plan-${p.id}`} onClick={() => openEdit(p)}><Pencil className="w-4 h-4" /></Button>
-                    <Button variant="ghost" size="icon" data-testid={`button-delete-plan-${p.id}`} onClick={() => handleDelete(p.id)} className="hover:text-destructive"><Trash2 className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="icon" data-testid={`button-edit-plan-${p.id}`} onClick={() => openEdit(p)}>
+                      <Pencil className="w-4 h-4" />
+                    </Button>
+                    <Button variant="ghost" size="icon" data-testid={`button-delete-plan-${p.id}`} onClick={() => handleDelete(p.id)} className="hover:text-destructive">
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
                   </div>
                 </TableCell>
               </TableRow>
@@ -146,7 +152,10 @@ export default function DashboardPlans() {
         <DialogContent className="rounded-2xl">
           <DialogHeader><DialogTitle>{editId ? "Edit Plan" : "Create Plan"}</DialogTitle></DialogHeader>
           <div className="space-y-4 py-2">
-            <div><Label>Plan Name</Label><Input data-testid="input-plan-name" value={form.name} onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Full Day Unlimited" className="mt-1.5" /></div>
+            <div>
+              <Label>Plan Name</Label>
+              <Input data-testid="input-plan-name" value={form.name} onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Full Day Unlimited" className="mt-1.5" />
+            </div>
             <div>
               <Label>Duration</Label>
               <select
@@ -169,7 +178,10 @@ export default function DashboardPlans() {
                 {SPEED_STEPS.map(s => <option key={s} value={s}>{s} Mbps</option>)}
               </select>
             </div>
-            <div><Label>Price (₱)</Label><Input data-testid="input-plan-price" type="number" value={form.price} onChange={(e) => setForm(f => ({ ...f, price: Number(e.target.value) }))} className="mt-1.5" /></div>
+            <div>
+              <Label>Price (₱)</Label>
+              <Input data-testid="input-plan-price" type="number" value={form.price} onChange={(e) => setForm(f => ({ ...f, price: Number(e.target.value) }))} className="mt-1.5" />
+            </div>
             <div className="flex items-center gap-3">
               <Switch data-testid="switch-plan-active" checked={form.isActive} onCheckedChange={(v) => setForm(f => ({ ...f, isActive: v }))} />
               <Label>Active</Label>

@@ -15,26 +15,27 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Copy, ExternalLink, Pencil, Trash2, Wifi } from "lucide-react";
+import { Plus, Copy, Pencil, Trash2, Wifi } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 const TENANT_ID = "t1";
 
 function StatusBadge({ status }: { status: string }) {
-  const styles = {
+  const styles: Record<string, string> = {
     ONLINE: "bg-green-50 text-green-700 border-green-200",
     OFFLINE: "bg-red-50 text-red-700 border-red-200",
     DEGRADED: "bg-yellow-50 text-yellow-700 border-yellow-200",
-  }[status] ?? "bg-muted text-muted-foreground";
+  };
   return (
-    <Badge variant="outline" className={styles}>
+    <Badge variant="outline" className={styles[status] ?? "bg-muted text-muted-foreground"}>
       {status === "ONLINE" && <span className="w-1.5 h-1.5 rounded-full bg-green-500 mr-1.5 animate-pulse inline-block" />}
       {status}
     </Badge>
   );
 }
 
-type HotspotForm = { name: string; slug: string; location: string; status: "ONLINE" | "OFFLINE" | "DEGRADED" };
+type HotspotStatus = "ONLINE" | "OFFLINE" | "DEGRADED";
+type HotspotForm = { name: string; slug: string; location: string; status: HotspotStatus };
 const defaultForm: HotspotForm = { name: "", slug: "", location: "", status: "ONLINE" };
 
 export default function DashboardHotspots() {
@@ -60,12 +61,12 @@ export default function DashboardHotspots() {
     const invalidate = () => qc.invalidateQueries({ queryKey: getListHotspotsQueryKey(TENANT_ID) });
     if (editId) {
       updateHotspot.mutate(
-        { data: { name: form.name, location: form.location, status: form.status }, params: { tenantId: TENANT_ID, hotspotId: editId } },
+        { tenantId: TENANT_ID, hotspotId: editId, data: { name: form.name, location: form.location, status: form.status } },
         { onSuccess: () => { invalidate(); setOpen(false); toast({ title: "Hotspot updated" }); } }
       );
     } else {
       createHotspot.mutate(
-        { data: form, params: { tenantId: TENANT_ID } },
+        { tenantId: TENANT_ID, data: { name: form.name, slug: form.slug, location: form.location, status: form.status } },
         { onSuccess: () => { invalidate(); setOpen(false); toast({ title: "Hotspot created" }); } }
       );
     }
@@ -73,7 +74,7 @@ export default function DashboardHotspots() {
 
   function handleDelete(id: string) {
     deleteHotspot.mutate(
-      { params: { tenantId: TENANT_ID, hotspotId: id } },
+      { tenantId: TENANT_ID, hotspotId: id },
       { onSuccess: () => { qc.invalidateQueries({ queryKey: getListHotspotsQueryKey(TENANT_ID) }); toast({ title: "Hotspot deleted" }); } }
     );
   }
@@ -127,7 +128,10 @@ export default function DashboardHotspots() {
                 <TableCell>
                   <button
                     data-testid={`button-copy-link-${h.id}`}
-                    onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/portal/hvgtec-demo/${h.slug}`); toast({ title: "Link copied!" }); }}
+                    onClick={() => {
+                      navigator.clipboard.writeText(`${window.location.origin}/portal/hvgtec-demo/${h.slug}`);
+                      toast({ title: "Link copied!" });
+                    }}
                     className="flex items-center gap-1 text-xs text-primary hover:underline font-medium"
                   >
                     <Copy className="w-3 h-3" /> Copy
@@ -135,8 +139,12 @@ export default function DashboardHotspots() {
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-1">
-                    <Button variant="ghost" size="icon" data-testid={`button-edit-${h.id}`} onClick={() => openEdit(h)}><Pencil className="w-4 h-4" /></Button>
-                    <Button variant="ghost" size="icon" data-testid={`button-delete-${h.id}`} onClick={() => handleDelete(h.id)} className="hover:text-destructive"><Trash2 className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="icon" data-testid={`button-edit-${h.id}`} onClick={() => openEdit(h)}>
+                      <Pencil className="w-4 h-4" />
+                    </Button>
+                    <Button variant="ghost" size="icon" data-testid={`button-delete-${h.id}`} onClick={() => handleDelete(h.id)} className="hover:text-destructive">
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
                   </div>
                 </TableCell>
               </TableRow>
@@ -149,12 +157,23 @@ export default function DashboardHotspots() {
         <DialogContent className="rounded-2xl">
           <DialogHeader><DialogTitle>{editId ? "Edit Hotspot" : "Add Hotspot"}</DialogTitle></DialogHeader>
           <div className="space-y-4 py-2">
-            <div><Label>Name</Label><Input data-testid="input-hotspot-name" value={form.name} onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Main Branch AP" className="mt-1.5" /></div>
-            {!editId && <div><Label>Slug</Label><Input data-testid="input-hotspot-slug" value={form.slug} onChange={(e) => setForm(f => ({ ...f, slug: e.target.value }))} placeholder="main-branch" className="mt-1.5" /></div>}
-            <div><Label>Location</Label><Input data-testid="input-hotspot-location" value={form.location} onChange={(e) => setForm(f => ({ ...f, location: e.target.value }))} placeholder="Ground Floor, Main Lobby" className="mt-1.5" /></div>
+            <div>
+              <Label>Name</Label>
+              <Input data-testid="input-hotspot-name" value={form.name} onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Main Branch AP" className="mt-1.5" />
+            </div>
+            {!editId && (
+              <div>
+                <Label>Slug</Label>
+                <Input data-testid="input-hotspot-slug" value={form.slug} onChange={(e) => setForm(f => ({ ...f, slug: e.target.value }))} placeholder="main-branch" className="mt-1.5" />
+              </div>
+            )}
+            <div>
+              <Label>Location</Label>
+              <Input data-testid="input-hotspot-location" value={form.location} onChange={(e) => setForm(f => ({ ...f, location: e.target.value }))} placeholder="Ground Floor, Main Lobby" className="mt-1.5" />
+            </div>
             <div>
               <Label>Status</Label>
-              <Select value={form.status} onValueChange={(v) => setForm(f => ({ ...f, status: v as HotspotForm["status"] }))}>
+              <Select value={form.status} onValueChange={(v) => setForm(f => ({ ...f, status: v as HotspotStatus }))}>
                 <SelectTrigger data-testid="select-hotspot-status" className="mt-1.5"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ONLINE">Online</SelectItem>

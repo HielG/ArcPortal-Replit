@@ -1,21 +1,21 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { getDashboardOverview, generateRevenueChart, getTopHotspots } from "../lib/mockData";
 
 const router = Router({ mergeParams: true });
 
-// GET /api/tenants/:tenantId/dashboard/overview
-router.get("/overview", (req, res) => {
-  res.json(getDashboardOverview(req.params.tenantId));
+router.get("/overview", (req: Request, res: Response): void => {
+  const { tenantId } = req.params as { tenantId: string };
+  res.json(getDashboardOverview(tenantId));
 });
 
-// GET /api/tenants/:tenantId/dashboard/revenue-chart
-router.get("/revenue-chart", (req, res) => {
-  res.json(generateRevenueChart(req.params.tenantId));
+router.get("/revenue-chart", (req: Request, res: Response): void => {
+  const { tenantId } = req.params as { tenantId: string };
+  res.json(generateRevenueChart(tenantId));
 });
 
-// GET /api/tenants/:tenantId/dashboard/top-hotspots
-router.get("/top-hotspots", (req, res) => {
-  res.json(getTopHotspots(req.params.tenantId));
+router.get("/top-hotspots", (req: Request, res: Response): void => {
+  const { tenantId } = req.params as { tenantId: string };
+  res.json(getTopHotspots(tenantId));
 });
 
 export default router;

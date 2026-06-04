@@ -1,11 +1,11 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { getTransactions } from "../lib/mockData";
 
 const router = Router({ mergeParams: true });
 
-// GET /api/tenants/:tenantId/transactions
-router.get("/", (req, res) => {
-  res.json(getTransactions(req.params.tenantId));
+router.get("/", (req: Request, res: Response): void => {
+  const { tenantId } = req.params as { tenantId: string };
+  res.json(getTransactions(tenantId));
 });
 
 export default router;

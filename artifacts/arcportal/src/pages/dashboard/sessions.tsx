@@ -13,12 +13,23 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { Wifi, Zap, Clock, CreditCard, UserX } from "lucide-react";
+import { Wifi, Zap, Clock, UserX } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 const TENANT_ID = "t1";
 
-const METHOD_LABELS: Record<string, string> = { GCASH: "GCash", MAYA: "Maya", CARD: "Card", VOUCHER: "Voucher" };
+const METHOD_LABELS: Record<string, string> = {
+  GCASH: "GCash",
+  MAYA: "Maya",
+  CARD: "Card",
+  VOUCHER: "Voucher",
+};
+
+const STATUS_STYLES: Record<string, string> = {
+  ACTIVE: "bg-green-50 text-green-700 border-green-200",
+  EXPIRED: "bg-muted text-muted-foreground",
+  DISCONNECTED: "bg-red-50 text-red-700 border-red-200",
+};
 
 function TimeRemaining({ expiresAt }: { expiresAt: string }) {
   const ms = new Date(expiresAt).getTime() - Date.now();
@@ -43,16 +54,28 @@ export default function DashboardSessions() {
   function handleExtend() {
     if (!selectedId) return;
     extendSession.mutate(
-      { data: { additionalHours }, params: { tenantId: TENANT_ID, sessionId: selectedId } },
-      { onSuccess: () => { qc.invalidateQueries({ queryKey: getListSessionsQueryKey(TENANT_ID) }); setExtendOpen(false); toast({ title: "Session extended" }); } }
+      { tenantId: TENANT_ID, sessionId: selectedId, data: { additionalHours } },
+      {
+        onSuccess: () => {
+          qc.invalidateQueries({ queryKey: getListSessionsQueryKey(TENANT_ID) });
+          setExtendOpen(false);
+          toast({ title: "Session extended" });
+        },
+      }
     );
   }
 
   function handleDisconnect() {
     if (!selectedId) return;
     disconnectSession.mutate(
-      { params: { tenantId: TENANT_ID, sessionId: selectedId } },
-      { onSuccess: () => { qc.invalidateQueries({ queryKey: getListSessionsQueryKey(TENANT_ID) }); setDisconnectOpen(false); toast({ title: "Session disconnected" }); } }
+      { tenantId: TENANT_ID, sessionId: selectedId },
+      {
+        onSuccess: () => {
+          qc.invalidateQueries({ queryKey: getListSessionsQueryKey(TENANT_ID) });
+          setDisconnectOpen(false);
+          toast({ title: "Session disconnected" });
+        },
+      }
     );
   }
 
@@ -79,7 +102,11 @@ export default function DashboardSessions() {
           <TableBody>
             {isLoading ? (
               Array.from({ length: 4 }).map((_, i) => (
-                <TableRow key={i}>{Array.from({ length: 7 }).map((_, j) => <TableCell key={j}><div className="h-4 bg-muted rounded animate-pulse" /></TableCell>)}</TableRow>
+                <TableRow key={i}>
+                  {Array.from({ length: 7 }).map((_, j) => (
+                    <TableCell key={j}><div className="h-4 bg-muted rounded animate-pulse" /></TableCell>
+                  ))}
+                </TableRow>
               ))
             ) : sessions?.map((s) => (
               <TableRow key={s.id} data-testid={`row-session-${s.id}`}>
@@ -102,21 +129,26 @@ export default function DashboardSessions() {
                 <TableCell><TimeRemaining expiresAt={s.expiresAt} /></TableCell>
                 <TableCell className="text-sm font-medium">{METHOD_LABELS[s.paymentMethod] ?? s.paymentMethod}</TableCell>
                 <TableCell>
-                  <Badge variant="outline" className={{
-                    ACTIVE: "bg-green-50 text-green-700 border-green-200",
-                    EXPIRED: "bg-muted text-muted-foreground",
-                    DISCONNECTED: "bg-red-50 text-red-700 border-red-200",
-                  }[s.status] ?? ""}>
+                  <Badge variant="outline" className={STATUS_STYLES[s.status] ?? ""}>
                     {s.status}
                   </Badge>
                 </TableCell>
                 <TableCell>
                   {s.status === "ACTIVE" && (
                     <div className="flex items-center gap-1">
-                      <Button variant="outline" size="sm" data-testid={`button-extend-${s.id}`} onClick={() => { setSelectedId(s.id); setExtendOpen(true); }}>
+                      <Button
+                        variant="outline" size="sm"
+                        data-testid={`button-extend-${s.id}`}
+                        onClick={() => { setSelectedId(s.id); setExtendOpen(true); }}
+                      >
                         <Clock className="w-3.5 h-3.5 mr-1" /> Extend
                       </Button>
-                      <Button variant="ghost" size="sm" data-testid={`button-disconnect-${s.id}`} onClick={() => { setSelectedId(s.id); setDisconnectOpen(true); }} className="hover:text-destructive">
+                      <Button
+                        variant="ghost" size="sm"
+                        data-testid={`button-disconnect-${s.id}`}
+                        onClick={() => { setSelectedId(s.id); setDisconnectOpen(true); }}
+                        className="hover:text-destructive"
+                      >
                         <UserX className="w-3.5 h-3.5 mr-1" /> Disconnect
                       </Button>
                     </div>
@@ -133,11 +165,19 @@ export default function DashboardSessions() {
           <DialogHeader><DialogTitle>Extend Session</DialogTitle></DialogHeader>
           <div className="py-2">
             <Label>Additional Hours</Label>
-            <Input data-testid="input-extend-hours" type="number" min={1} max={72} value={additionalHours} onChange={(e) => setAdditionalHours(Number(e.target.value))} className="mt-1.5" />
+            <Input
+              data-testid="input-extend-hours"
+              type="number" min={1} max={72}
+              value={additionalHours}
+              onChange={(e) => setAdditionalHours(Number(e.target.value))}
+              className="mt-1.5"
+            />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setExtendOpen(false)}>Cancel</Button>
-            <Button data-testid="button-confirm-extend" onClick={handleExtend} disabled={extendSession.isPending}>Extend Session</Button>
+            <Button data-testid="button-confirm-extend" onClick={handleExtend} disabled={extendSession.isPending}>
+              Extend Session
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -145,10 +185,19 @@ export default function DashboardSessions() {
       <Dialog open={disconnectOpen} onOpenChange={setDisconnectOpen}>
         <DialogContent className="rounded-2xl max-w-sm">
           <DialogHeader><DialogTitle>Disconnect Session?</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground py-2">This will immediately terminate the user's internet access. This action cannot be undone.</p>
+          <p className="text-sm text-muted-foreground py-2">
+            This will immediately terminate the user's internet access. This action cannot be undone.
+          </p>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDisconnectOpen(false)}>Cancel</Button>
-            <Button data-testid="button-confirm-disconnect" variant="destructive" onClick={handleDisconnect} disabled={disconnectSession.isPending}>Disconnect</Button>
+            <Button
+              data-testid="button-confirm-disconnect"
+              variant="destructive"
+              onClick={handleDisconnect}
+              disabled={disconnectSession.isPending}
+            >
+              Disconnect
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

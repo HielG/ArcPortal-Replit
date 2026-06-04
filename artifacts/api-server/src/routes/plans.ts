@@ -1,21 +1,20 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { PLANS } from "../lib/mockData";
 import { nanoid } from "../lib/nanoid";
 
 const router = Router({ mergeParams: true });
 
-// GET /api/tenants/:tenantId/plans
-router.get("/", (req, res) => {
-  const plans = PLANS.filter(p => p.tenantId === req.params.tenantId);
-  res.json(plans);
+router.get("/", (req: Request, res: Response): void => {
+  const { tenantId } = req.params as { tenantId: string };
+  res.json(PLANS.filter(p => p.tenantId === tenantId));
 });
 
-// POST /api/tenants/:tenantId/plans
-router.post("/", (req, res) => {
+router.post("/", (req: Request, res: Response): void => {
+  const { tenantId } = req.params as { tenantId: string };
   const { name, durationHours, speedMbps, price, hotspotId, isActive = true } = req.body;
   const plan = {
     id: `p-${nanoid(8)}`,
-    tenantId: req.params.tenantId,
+    tenantId,
     hotspotId: hotspotId ?? null,
     name,
     durationHours,
@@ -28,12 +27,10 @@ router.post("/", (req, res) => {
   res.status(201).json(plan);
 });
 
-// PATCH /api/tenants/:tenantId/plans/:planId
-router.patch("/:planId", (req, res) => {
-  const idx = PLANS.findIndex(
-    p => p.tenantId === req.params.tenantId && p.id === req.params.planId
-  );
-  if (idx === -1) return res.status(404).json({ error: "Plan not found" });
+router.patch("/:planId", (req: Request, res: Response): void => {
+  const { tenantId } = req.params as { tenantId: string };
+  const idx = PLANS.findIndex(p => p.tenantId === tenantId && p.id === req.params.planId);
+  if (idx === -1) { res.status(404).json({ error: "Plan not found" }); return; }
   const { name, durationHours, speedMbps, price, isActive } = req.body;
   if (name !== undefined) PLANS[idx].name = name;
   if (durationHours !== undefined) PLANS[idx].durationHours = durationHours;
@@ -43,12 +40,10 @@ router.patch("/:planId", (req, res) => {
   res.json(PLANS[idx]);
 });
 
-// DELETE /api/tenants/:tenantId/plans/:planId
-router.delete("/:planId", (req, res) => {
-  const idx = PLANS.findIndex(
-    p => p.tenantId === req.params.tenantId && p.id === req.params.planId
-  );
-  if (idx === -1) return res.status(404).json({ error: "Plan not found" });
+router.delete("/:planId", (req: Request, res: Response): void => {
+  const { tenantId } = req.params as { tenantId: string };
+  const idx = PLANS.findIndex(p => p.tenantId === tenantId && p.id === req.params.planId);
+  if (idx === -1) { res.status(404).json({ error: "Plan not found" }); return; }
   PLANS.splice(idx, 1);
   res.status(204).send();
 });

@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { HOTSPOTS, SESSIONS } from "../lib/mockData";
 import { nanoid } from "../lib/nanoid";
 
@@ -15,36 +15,32 @@ function buildHotspot(h: typeof HOTSPOTS[0]) {
   };
 }
 
-// GET /api/tenants/:tenantId/hotspots
-router.get("/", (req, res) => {
-  const tenantHotspots = HOTSPOTS.filter(h => h.tenantId === req.params.tenantId);
+router.get("/", (req: Request, res: Response): void => {
+  const { tenantId } = req.params as { tenantId: string };
+  const tenantHotspots = HOTSPOTS.filter(h => h.tenantId === tenantId);
   res.json(tenantHotspots.map(buildHotspot));
 });
 
-// GET /api/tenants/:tenantId/hotspots/by-slug/:hotspotSlug
-router.get("/by-slug/:hotspotSlug", (req, res) => {
-  const h = HOTSPOTS.find(
-    hs => hs.tenantId === req.params.tenantId && hs.slug === req.params.hotspotSlug
-  );
-  if (!h) return res.status(404).json({ error: "Hotspot not found" });
+router.get("/by-slug/:hotspotSlug", (req: Request, res: Response): void => {
+  const { tenantId } = req.params as { tenantId: string };
+  const h = HOTSPOTS.find(hs => hs.tenantId === tenantId && hs.slug === req.params.hotspotSlug);
+  if (!h) { res.status(404).json({ error: "Hotspot not found" }); return; }
   res.json(buildHotspot(h));
 });
 
-// GET /api/tenants/:tenantId/hotspots/:hotspotId
-router.get("/:hotspotId", (req, res) => {
-  const h = HOTSPOTS.find(
-    hs => hs.tenantId === req.params.tenantId && hs.id === req.params.hotspotId
-  );
-  if (!h) return res.status(404).json({ error: "Hotspot not found" });
+router.get("/:hotspotId", (req: Request, res: Response): void => {
+  const { tenantId } = req.params as { tenantId: string };
+  const h = HOTSPOTS.find(hs => hs.tenantId === tenantId && hs.id === req.params.hotspotId);
+  if (!h) { res.status(404).json({ error: "Hotspot not found" }); return; }
   res.json(buildHotspot(h));
 });
 
-// POST /api/tenants/:tenantId/hotspots
-router.post("/", (req, res) => {
+router.post("/", (req: Request, res: Response): void => {
+  const { tenantId } = req.params as { tenantId: string };
   const { name, slug, location, status = "ONLINE" } = req.body;
   const newHotspot = {
     id: `h-${nanoid(8)}`,
-    tenantId: req.params.tenantId,
+    tenantId,
     name,
     slug,
     location,
@@ -55,12 +51,10 @@ router.post("/", (req, res) => {
   res.status(201).json(buildHotspot(newHotspot));
 });
 
-// PATCH /api/tenants/:tenantId/hotspots/:hotspotId
-router.patch("/:hotspotId", (req, res) => {
-  const idx = HOTSPOTS.findIndex(
-    h => h.tenantId === req.params.tenantId && h.id === req.params.hotspotId
-  );
-  if (idx === -1) return res.status(404).json({ error: "Hotspot not found" });
+router.patch("/:hotspotId", (req: Request, res: Response): void => {
+  const { tenantId } = req.params as { tenantId: string };
+  const idx = HOTSPOTS.findIndex(h => h.tenantId === tenantId && h.id === req.params.hotspotId);
+  if (idx === -1) { res.status(404).json({ error: "Hotspot not found" }); return; }
   const { name, location, status } = req.body;
   if (name !== undefined) HOTSPOTS[idx].name = name;
   if (location !== undefined) HOTSPOTS[idx].location = location;
@@ -68,12 +62,10 @@ router.patch("/:hotspotId", (req, res) => {
   res.json(buildHotspot(HOTSPOTS[idx]));
 });
 
-// DELETE /api/tenants/:tenantId/hotspots/:hotspotId
-router.delete("/:hotspotId", (req, res) => {
-  const idx = HOTSPOTS.findIndex(
-    h => h.tenantId === req.params.tenantId && h.id === req.params.hotspotId
-  );
-  if (idx === -1) return res.status(404).json({ error: "Hotspot not found" });
+router.delete("/:hotspotId", (req: Request, res: Response): void => {
+  const { tenantId } = req.params as { tenantId: string };
+  const idx = HOTSPOTS.findIndex(h => h.tenantId === tenantId && h.id === req.params.hotspotId);
+  if (idx === -1) { res.status(404).json({ error: "Hotspot not found" }); return; }
   HOTSPOTS.splice(idx, 1);
   res.status(204).send();
 });

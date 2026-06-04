@@ -73,49 +73,51 @@ export default function PortalIndex() {
       return;
     }
 
-    try {
-      createSession.mutate(
-        {
-          data: { durationHours, speedMbps, paymentMethod: selectedMethod, amount: price, voucherCode: voucherCode || undefined },
-          params: { tenantSlug, hotspotSlug },
+    const fallback = () => {
+      const sessionData = {
+        sessionId: `ARC-${Date.now().toString(36).toUpperCase()}`,
+        tenantName: "HVGTEC Demo",
+        hotspotName: hotspotSlug.replace(/-/g, " "),
+        durationHours,
+        speedMbps,
+        amount: price,
+        paymentMethod: selectedMethod,
+        startedAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + durationHours * 3600 * 1000).toISOString(),
+      };
+      setLocation(`/portal/${tenantSlug}/${hotspotSlug}/success?data=${encodeURIComponent(JSON.stringify(sessionData))}`);
+    };
+
+    createSession.mutate(
+      {
+        tenantSlug,
+        hotspotSlug,
+        data: {
+          durationHours,
+          speedMbps,
+          paymentMethod: selectedMethod,
+          amount: price,
+          voucherCode: voucherCode || undefined,
         },
-        {
-          onSuccess: (session) => {
-            setLocation(`/portal/${tenantSlug}/${hotspotSlug}/success?data=${encodeURIComponent(JSON.stringify(session))}`);
-          },
-          onError: () => {
-            const fallback = {
-              sessionId: `ARC-${Date.now().toString(36).toUpperCase()}`,
-              tenantName: "HVGTEC Demo",
-              hotspotName: hotspotSlug,
-              durationHours,
-              speedMbps,
-              amount: price,
-              paymentMethod: selectedMethod,
-              startedAt: new Date().toISOString(),
-              expiresAt: new Date(Date.now() + durationHours * 3600 * 1000).toISOString(),
-            };
-            setLocation(`/portal/${tenantSlug}/${hotspotSlug}/success?data=${encodeURIComponent(JSON.stringify(fallback))}`);
-          },
-        }
-      );
-    } catch {
-      setPaymentState("error");
-    }
+      },
+      {
+        onSuccess: (session) => {
+          setLocation(`/portal/${tenantSlug}/${hotspotSlug}/success?data=${encodeURIComponent(JSON.stringify(session))}`);
+        },
+        onError: fallback,
+      }
+    );
   }
 
   return (
     <div className="min-h-[100dvh] bg-[#E8F0FA] flex flex-col md:items-center md:justify-center">
       <div className="w-full max-w-[430px] bg-background min-h-[100dvh] md:min-h-0 md:rounded-3xl md:shadow-2xl md:overflow-hidden flex flex-col">
 
-        {/* Gradient Header */}
         <div style={{ background: "linear-gradient(135deg, #0A84FF 0%, #00D4FF 100%)" }} className="pt-12 pb-10 px-6 rounded-b-[2.5rem] shadow-lg">
           <div className="mb-5">
             <ArcPortalLogo variant="light" size="sm" />
           </div>
-          <h1 className="text-white text-3xl font-black tracking-tight leading-tight mb-1">
-            Welcome!
-          </h1>
+          <h1 className="text-white text-3xl font-black tracking-tight leading-tight mb-1">Welcome!</h1>
           <p className="text-white/90 text-xl font-semibold mb-4">Get Online Now</p>
           <div className="flex items-center text-white/70 text-sm font-medium gap-2">
             <Wifi className="w-4 h-4" />
@@ -123,10 +125,7 @@ export default function PortalIndex() {
           </div>
         </div>
 
-        {/* Body */}
         <div className="flex-1 px-5 pt-5 pb-8 flex flex-col gap-6">
-
-          {/* Summary Cards */}
           <div className="grid grid-cols-3 gap-2.5">
             <Card className="flex flex-col items-center justify-center p-3 rounded-2xl shadow-sm border-0 bg-white">
               <Clock className="w-4 h-4 text-blue-400 mb-1" />
@@ -146,7 +145,6 @@ export default function PortalIndex() {
             </Card>
           </div>
 
-          {/* Sliders */}
           <div className="space-y-6 bg-white rounded-2xl p-5 shadow-sm">
             <div className="space-y-3">
               <div className="flex justify-between items-center">
@@ -177,7 +175,6 @@ export default function PortalIndex() {
             </div>
           </div>
 
-          {/* Voucher */}
           <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
             <button
               data-testid="button-voucher-toggle"
@@ -207,7 +204,6 @@ export default function PortalIndex() {
             </AnimatePresence>
           </div>
 
-          {/* Trust signals + CTA */}
           <div className="mt-auto space-y-4">
             <div className="flex items-center justify-center gap-4 text-[11px] font-medium text-muted-foreground flex-wrap">
               <span className="flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5 text-green-500" /> Secure checkout</span>
@@ -233,7 +229,6 @@ export default function PortalIndex() {
         </div>
       </div>
 
-      {/* Payment Bottom Sheet */}
       <AnimatePresence>
         {paymentOpen && (
           <>
@@ -277,15 +272,15 @@ export default function PortalIndex() {
                     }`}
                     style={selectedMethod === method.id ? { borderColor: method.color, backgroundColor: method.bg } : {}}
                   >
-                    <div className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm" style={{ background: method.bg, color: method.color }}>
+                    <div className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0" style={{ background: method.bg, color: method.color }}>
                       {method.label.slice(0, 1)}
                     </div>
-                    <div>
+                    <div className="flex-1">
                       <p className="font-bold text-sm text-foreground">{method.label}</p>
                       <p className="text-xs text-muted-foreground">{method.sub}</p>
                     </div>
                     {selectedMethod === method.id && (
-                      <div className="ml-auto w-5 h-5 rounded-full border-2 flex items-center justify-center" style={{ borderColor: method.color }}>
+                      <div className="w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0" style={{ borderColor: method.color }}>
                         <div className="w-2.5 h-2.5 rounded-full" style={{ background: method.color }} />
                       </div>
                     )}
@@ -294,8 +289,10 @@ export default function PortalIndex() {
 
                 <AnimatePresence>
                   {errorMsg && (
-                    <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                      className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm text-red-600 font-medium">
+                    <motion.div
+                      initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                      className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm text-red-600 font-medium"
+                    >
                       {errorMsg}
                     </motion.div>
                   )}
@@ -304,7 +301,7 @@ export default function PortalIndex() {
                 <Button
                   data-testid="button-pay"
                   className="w-full h-14 rounded-2xl text-base font-black mt-2 shadow-lg border-0"
-                  style={{ background: selectedMethod ? "linear-gradient(135deg, #0A84FF 0%, #00D4FF 100%)" : undefined }}
+                  style={selectedMethod ? { background: "linear-gradient(135deg, #0A84FF 0%, #00D4FF 100%)" } : {}}
                   disabled={!selectedMethod || paymentState === "processing"}
                   onClick={handlePay}
                 >

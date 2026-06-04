@@ -1,18 +1,15 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { TENANTS, HOTSPOTS, SESSIONS } from "../lib/mockData";
 import { nanoid } from "../lib/nanoid";
 
 const router = Router();
 
-// POST /api/portal/:tenantSlug/:hotspotSlug/session
-router.post("/:tenantSlug/:hotspotSlug/session", (req, res) => {
+router.post("/:tenantSlug/:hotspotSlug/session", (req: Request, res: Response): void => {
   const tenant = TENANTS.find(t => t.slug === req.params.tenantSlug);
-  if (!tenant) return res.status(404).json({ error: "Tenant not found" });
+  if (!tenant) { res.status(404).json({ error: "Tenant not found" }); return; }
 
-  const hotspot = HOTSPOTS.find(
-    h => h.tenantId === tenant.id && h.slug === req.params.hotspotSlug
-  );
-  if (!hotspot) return res.status(404).json({ error: "Hotspot not found" });
+  const hotspot = HOTSPOTS.find(h => h.tenantId === tenant.id && h.slug === req.params.hotspotSlug);
+  if (!hotspot) { res.status(404).json({ error: "Hotspot not found" }); return; }
 
   const { durationHours, speedMbps, paymentMethod, amount, deviceMac, ipAddress } = req.body;
 
@@ -32,7 +29,7 @@ router.post("/:tenantSlug/:hotspotSlug/session", (req, res) => {
     paymentMethod,
     startedAt: startedAt.toISOString(),
     expiresAt: expiresAt.toISOString(),
-    status: "ACTIVE" as const,
+    status: "ACTIVE" as typeof SESSIONS[0]["status"],
     createdAt: startedAt.toISOString(),
   };
 
