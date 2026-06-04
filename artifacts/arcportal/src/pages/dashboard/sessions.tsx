@@ -31,16 +31,22 @@ const METHOD_LABELS: Record<string, string> = {
 
 const STATUS_STYLES: Record<string, string> = {
   ACTIVE: "bg-green-50 text-green-700 border-green-200",
-  EXPIRED: "bg-muted text-muted-foreground",
+  EXPIRED: "bg-amber-50 text-amber-700 border-amber-200",
   DISCONNECTED: "bg-red-50 text-red-700 border-red-200",
 };
 
 function TimeRemaining({ expiresAt }: { expiresAt: string }) {
   const ms = new Date(expiresAt).getTime() - Date.now();
-  if (ms <= 0) return <span className="text-red-500 text-sm font-medium">Expired</span>;
-  const h = Math.floor(ms / 3600000);
-  const m = Math.floor((ms % 3600000) / 60000);
-  return <span className="text-sm font-mono font-medium">{h}h {m}m</span>;
+  if (ms > 0) {
+    const h = Math.floor(ms / 3600000);
+    const m = Math.floor((ms % 3600000) / 60000);
+    return <span className="text-sm font-mono font-medium">{h}h {m}m</span>;
+  }
+  const elapsed = Math.abs(ms);
+  const h = Math.floor(elapsed / 3600000);
+  const m = Math.floor((elapsed % 3600000) / 60000);
+  const ago = h > 0 ? `${h}h ${m}m ago` : `${m}m ago`;
+  return <span className="text-sm text-amber-600 font-medium">Expired {ago}</span>;
 }
 
 export default function DashboardSessions() {
