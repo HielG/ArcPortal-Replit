@@ -10,8 +10,8 @@ interface ArcPortalLogoProps {
 export function ArcPortalLogo({ size = "md", variant = "dark", className }: ArcPortalLogoProps) {
   const isLight = variant === "light";
 
-  const scale = { sm: 0.55, md: 0.78, lg: 1.1, xl: 1.4 }[size];
-  const fontSize = { sm: "0.9rem", md: "1.35rem", lg: "1.95rem", xl: "2.65rem" }[size];
+  const scale = { sm: 0.46, md: 0.65, lg: 1.0, xl: 1.35 }[size];
+  const fontSize = { sm: "0.78rem", md: "1.15rem", lg: "1.8rem", xl: "2.5rem" }[size];
 
   const arcStroke = isLight ? "#FFFFFF" : "url(#arch-logo-grad)";
   const arcText = isLight ? "#FFFFFF" : "#0A84FF";
