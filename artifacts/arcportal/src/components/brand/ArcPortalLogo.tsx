@@ -10,62 +10,67 @@ interface ArcPortalLogoProps {
 export function ArcPortalLogo({ size = "md", variant = "dark", className }: ArcPortalLogoProps) {
   const isLight = variant === "light";
 
-  const scale = { sm: 0.46, md: 0.65, lg: 1.0, xl: 1.35 }[size];
-  const fontSize = { sm: "0.78rem", md: "1.15rem", lg: "1.8rem", xl: "2.5rem" }[size];
+  const iconSize = { sm: 18, md: 26, lg: 38, xl: 52 }[size];
+  const fontSize = { sm: "0.9rem", md: "1.3rem", lg: "1.9rem", xl: "2.6rem" }[size];
+  const gap = { sm: 6, md: 8, lg: 12, xl: 16 }[size];
 
-  const arcStroke = isLight ? "#FFFFFF" : "url(#arch-logo-grad)";
-  const arcText = isLight ? "#FFFFFF" : "#0A84FF";
-  const portalText = isLight ? "rgba(255,255,255,0.9)" : "#0B1F3A";
-
-  // viewBox: 290 wide × 130 tall for the arch only
-  // Bezier arch: starts bottom-left, sweeps high over the top, ends bottom-right (elevated)
-  const vW = 290, vH = 130;
+  const wifiColor = isLight ? "#FFFFFF" : "url(#wifi-grad)";
+  const arcColor = isLight ? "#FFFFFF" : "#0A84FF";
+  const portalColor = isLight ? "rgba(255,255,255,0.9)" : "#0B1F3A";
 
   return (
     <div
-      className={cn("flex flex-col items-center select-none", className)}
+      className={cn("flex items-center select-none", className)}
       data-testid="logo-arcportal"
-      style={{ width: vW * scale }}
+      style={{ gap }}
     >
       <svg
-        width={vW * scale}
-        height={vH * scale}
-        viewBox={`0 0 ${vW} ${vH}`}
+        width={iconSize}
+        height={iconSize}
+        viewBox="0 0 24 24"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
         {!isLight && (
           <defs>
-            <linearGradient id="arch-logo-grad" x1="0" y1="0" x2={vW} y2="0" gradientUnits="userSpaceOnUse">
+            <linearGradient id="wifi-grad" x1="0" y1="0" x2="24" y2="0" gradientUnits="userSpaceOnUse">
               <stop offset="0%" stopColor="#00D4FF" />
               <stop offset="100%" stopColor="#0A84FF" />
             </linearGradient>
           </defs>
         )}
-        {/*
-          Portal arch: cubic bezier
-          - Left terminus  (20, 118): roughly at the cap-height of the text, left edge
-          - Control pt 1  (20, 8):   shoots straight up from left
-          - Control pt 2  (270, 8):  pulls straight up from right
-          - Right terminus (270, 72): right side, noticeably elevated (asymmetric — matches original)
-        */}
+        {/* Wifi arcs — outermost to innermost, plus dot */}
         <path
-          d="M 20,118 C 20,8 270,8 270,72"
-          stroke={arcStroke}
-          strokeWidth="13"
+          d="M 1.5,9.5 C 6.0,4.5 18.0,4.5 22.5,9.5"
+          stroke={wifiColor}
+          strokeWidth="2.2"
           strokeLinecap="round"
           fill="none"
         />
+        <path
+          d="M 4.5,12.5 C 7.5,9.2 16.5,9.2 19.5,12.5"
+          stroke={wifiColor}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          fill="none"
+        />
+        <path
+          d="M 7.5,15.5 C 9.2,13.5 14.8,13.5 16.5,15.5"
+          stroke={wifiColor}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          fill="none"
+        />
+        <circle cx="12" cy="19" r="1.5" fill={wifiColor} />
       </svg>
 
-      {/* Wordmark — sits just under the arch with slight overlap */}
-      <div
-        className="flex items-baseline font-black tracking-tight"
-        style={{ fontSize, marginTop: -6 * scale, lineHeight: 1 }}
+      <span
+        className="font-black tracking-tight leading-none"
+        style={{ fontSize }}
       >
-        <span style={{ color: arcText }}>Arc</span>
-        <span style={{ color: portalText, fontWeight: 700 }}>Portal</span>
-      </div>
+        <span style={{ color: arcColor }}>Arc</span>
+        <span style={{ color: portalColor, fontWeight: 700 }}>Portal</span>
+      </span>
     </div>
   );
 }
