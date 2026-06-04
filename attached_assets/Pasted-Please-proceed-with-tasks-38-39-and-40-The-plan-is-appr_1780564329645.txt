@@ -1,0 +1,101 @@
+Please proceed with tasks #38, #39, and #40. The plan is approved.
+
+Before implementation, please apply these refinements:
+
+1. Use **centavos internally** for all money values, and convert to Philippine Pesos only in the UI.
+
+Example:
+
+```txt
+₱5,000 = 500000 centavos
+₱50,000 = 5000000 centavos
+```
+
+Add shared money formatting helpers so the UI displays values properly as Philippine Pesos.
+
+2. Fix the duplicate enum mention in #38.
+
+The required enums should be:
+
+```txt
+OnboardingPaymentStatus
+PaymentGatewayOwner
+XenditAccountType
+PayoutSchedule
+PayoutStatus
+PaymentStatus
+PaymentMethod
+```
+
+3. Make sure `OperatorPayout` includes payout period tracking:
+
+```txt
+periodStart
+periodEnd
+paidAt
+status
+reference
+```
+
+This is important so HVGTEC can know which sales are included in each payout period.
+
+4. In `/dashboard/business-model`, add short helper text or tooltips explaining:
+
+```txt
+Gross WiFi Sales — total successful customer payments before gateway fees.
+Gateway Fees — Xendit/payment processor fees deducted before revenue sharing.
+Net Collected Sales — amount remaining after gateway fees and refunds.
+HVGTEC Share — 10% of net collected sales.
+Operator Payout — operator share after gateway fees and HVGTEC platform share.
+```
+
+5. In `/admin/billing`, clearly separate or label **HVGTEC-managed** tenants versus **operator-managed** tenants because the money flow is different.
+
+For HVGTEC-managed tenants, show the money flow as:
+
+```txt
+Customer pays → HVGTEC/Xendit → gateway fee deducted → HVGTEC share retained → operator payout scheduled
+```
+
+For operator-managed tenants, show the money flow as:
+
+```txt
+Customer pays → operator gateway → operator receives funds → HVGTEC invoices or charges platform/revenue share
+```
+
+6. Make sure seed/mock data demonstrates both payment gateway ownership modes:
+
+```txt
+Juan Cafe — HVGTEC-managed, standard ₱5,000 onboarding
+HVGTEC Demo — HVGTEC-managed, ₱2,000 launch promo
+Hotel Surigao — operator-managed enterprise account
+```
+
+7. Do not implement live Xendit payout automation yet.
+
+Keep this version:
+
+```txt
+Schema-ready
+UI-ready
+Calculation-ready
+Mock-data-ready
+Future Xendit-ready
+```
+
+8. Keep all revenue calculations using the shared `lib/revenue-share.ts` helper functions. Do not duplicate revenue calculation logic inside pages or API routes.
+
+9. The revenue logic must follow this rule:
+
+```txt
+Customer Payment
+  - Gateway Fees
+  - Refunds
+  = Net Collected Sales
+      - HVGTEC Platform Share
+      = Operator Payout
+```
+
+10. HVGTEC’s 10% share must be calculated from **net collected sales**, not gross sales.
+
+Please continue with #38 first, then #39, then #40.
