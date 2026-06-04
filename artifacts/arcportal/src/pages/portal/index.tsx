@@ -121,7 +121,7 @@ export default function PortalIndex() {
         {/* Header */}
         <div style={{ background: "linear-gradient(135deg, #0A84FF 0%, #00D4FF 100%)" }} className="pt-12 pb-10 px-6 rounded-b-[2.5rem] shadow-lg">
           <div className="mb-5">
-            <ArcPortalLogo variant="light" size="sm" />
+            <ArcPortalLogo variant="light" size="md" />
           </div>
           <h1 className="text-white text-3xl font-black tracking-tight leading-tight mb-1">Welcome!</h1>
           <p className="text-white/90 text-xl font-semibold mb-4">Get Online Now</p>
