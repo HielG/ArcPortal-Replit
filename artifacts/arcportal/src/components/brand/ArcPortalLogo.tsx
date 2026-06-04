@@ -10,60 +10,58 @@ interface ArcPortalLogoProps {
 export function ArcPortalLogo({ size = "md", variant = "dark", className }: ArcPortalLogoProps) {
   const isLight = variant === "light";
 
-  const iconSize = { sm: 22, md: 30, lg: 44, xl: 60 }[size];
-  const fontSize = { sm: "1.1rem", md: "1.5rem", lg: "2.2rem", xl: "3rem" }[size];
+  // Scale the whole mark by size
+  const scale = { sm: 0.46, md: 0.65, lg: 1, xl: 1.35 }[size];
+  const fontSize = { sm: "0.85rem", md: "1.25rem", lg: "1.9rem", xl: "2.6rem" }[size];
 
-  // On blue background (light): use white strokes + white text
-  // On white background (dark): use blue gradient strokes + blue/dark text
-  const strokeColor = isLight ? "#FFFFFF" : "url(#arc-grad)";
-  const dotFill = isLight ? "#FFFFFF" : "#0A84FF";
-  const arcTextColor = isLight ? "#FFFFFF" : "#0A84FF";
-  const portalTextColor = isLight ? "rgba(255,255,255,0.9)" : "#0B1F3A";
+  const arcStroke = isLight ? "#FFFFFF" : "url(#arch-grad)";
+  const arcText = isLight ? "#FFFFFF" : "#0A84FF";
+  const portalText = isLight ? "rgba(255,255,255,0.88)" : "#0B1F3A";
+
+  // Arch SVG viewBox: 280 wide × 105 tall
+  // Cubic bezier from bottom-left → up and over → bottom-right (slightly elevated)
+  const vbW = 280;
+  const vbH = 105;
 
   return (
-    <div className={cn("flex items-center gap-2 select-none", className)} data-testid="logo-arcportal">
+    <div
+      className={cn("flex flex-col items-center select-none", className)}
+      data-testid="logo-arcportal"
+      style={{ width: vbW * scale }}
+    >
+      {/* Arch icon */}
       <svg
-        width={iconSize}
-        height={iconSize}
-        viewBox="0 0 40 40"
+        width={vbW * scale}
+        height={vbH * scale}
+        viewBox={`0 0 ${vbW} ${vbH}`}
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
         {!isLight && (
           <defs>
-            <linearGradient id="arc-grad" x1="0" y1="40" x2="40" y2="0" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#0A84FF" />
-              <stop offset="1" stopColor="#00D4FF" />
+            <linearGradient id="arch-grad" x1="0" y1="0" x2={vbW} y2="0" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#00D4FF" />
+              <stop offset="100%" stopColor="#0A84FF" />
             </linearGradient>
           </defs>
         )}
-        {/* Outer arc */}
+        {/* Portal arch: starts bottom-left, curves high over the top, ends bottom-right (slightly elevated) */}
         <path
-          d="M 5,35 A 30,30 0 0 1 35,5"
-          stroke={strokeColor}
-          strokeWidth="6"
+          d="M 22,98 C 22,4 258,4 258,62"
+          stroke={arcStroke}
+          strokeWidth="11"
           strokeLinecap="round"
           fill="none"
         />
-        {/* Inner arc */}
-        <path
-          d="M 5,35 A 15,15 0 0 1 20,20"
-          stroke={strokeColor}
-          strokeWidth="6"
-          strokeLinecap="round"
-          fill="none"
-          opacity={isLight ? 0.55 : 0.6}
-        />
-        {/* Anchor dot */}
-        <circle cx="5" cy="35" r="5" fill={dotFill} />
       </svg>
 
+      {/* Wordmark — sits just below the arch */}
       <div
         className="flex items-baseline font-black tracking-tight"
-        style={{ fontSize }}
+        style={{ fontSize, marginTop: -4 * scale, lineHeight: 1.1 }}
       >
-        <span style={{ color: arcTextColor }}>Arc</span>
-        <span style={{ color: portalTextColor, fontWeight: 700 }}>Portal</span>
+        <span style={{ color: arcText }}>Arc</span>
+        <span style={{ color: portalText, fontWeight: 700 }}>Portal</span>
       </div>
     </div>
   );
