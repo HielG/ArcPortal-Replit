@@ -2,6 +2,7 @@ import { useState } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import {
   useListSessions,
+  useListHotspots,
   useExtendSession,
   useDisconnectSession,
   getListSessionsQueryKey,
@@ -55,11 +56,19 @@ export default function DashboardSessions() {
 
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [hotspotFilter, setHotspotFilter] = useState<string>("all");
+  const [fromDate, setFromDate] = useState<string>("");
+  const [toDate, setToDate] = useState<string>("");
+
+  const { data: hotspots = [] } = useListHotspots(TENANT_ID);
 
   const params: ListSessionsParams = {
     page,
     limit: PAGE_SIZE,
     ...(statusFilter !== "all" ? { status: statusFilter as ListSessionsStatus } : {}),
+    ...(hotspotFilter !== "all" ? { hotspotId: hotspotFilter } : {}),
+    ...(fromDate ? { from: new Date(fromDate).toISOString() } : {}),
+    ...(toDate ? { to: new Date(toDate + "T23:59:59").toISOString() } : {}),
   };
 
   const { data: result, isLoading } = useListSessions(TENANT_ID, params, {
@@ -78,9 +87,28 @@ export default function DashboardSessions() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [additionalHours, setAdditionalHours] = useState(1);
 
+  function resetPage() {
+    setPage(1);
+  }
+
   function handleStatusChange(value: string) {
     setStatusFilter(value);
-    setPage(1);
+    resetPage();
+  }
+
+  function handleHotspotChange(value: string) {
+    setHotspotFilter(value);
+    resetPage();
+  }
+
+  function handleFromChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setFromDate(e.target.value);
+    resetPage();
+  }
+
+  function handleToChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setToDate(e.target.value);
+    resetPage();
   }
 
   function handleExtend() {
@@ -118,7 +146,7 @@ export default function DashboardSessions() {
         <p className="text-muted-foreground text-sm mt-1">View and manage live WiFi sessions</p>
       </div>
 
-      <div className="flex items-center gap-3 mb-4">
+      <div className="flex flex-wrap items-center gap-3 mb-4">
         <div className="flex items-center gap-2">
           <Label className="text-sm text-muted-foreground whitespace-nowrap">Status</Label>
           <Select value={statusFilter} onValueChange={handleStatusChange}>
@@ -133,6 +161,46 @@ export default function DashboardSessions() {
             </SelectContent>
           </Select>
         </div>
+
+        <div className="flex items-center gap-2">
+          <Label className="text-sm text-muted-foreground whitespace-nowrap">Hotspot</Label>
+          <Select value={hotspotFilter} onValueChange={handleHotspotChange}>
+            <SelectTrigger className="w-44 h-8 text-sm" data-testid="filter-hotspot">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All hotspots</SelectItem>
+              {hotspots.map((h) => (
+                <SelectItem key={h.id} value={h.id}>{h.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Label className="text-sm text-muted-foreground whitespace-nowrap">From</Label>
+          <Input
+            type="date"
+            value={fromDate}
+            onChange={handleFromChange}
+            data-testid="filter-from"
+            className="h-8 text-sm w-36"
+            max={toDate || undefined}
+          />
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Label className="text-sm text-muted-foreground whitespace-nowrap">To</Label>
+          <Input
+            type="date"
+            value={toDate}
+            onChange={handleToChange}
+            data-testid="filter-to"
+            className="h-8 text-sm w-36"
+            min={fromDate || undefined}
+          />
+        </div>
+
         <span className="ml-auto text-sm text-muted-foreground">
           {total} session{total !== 1 ? "s" : ""}
         </span>
