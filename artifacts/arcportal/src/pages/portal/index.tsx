@@ -8,8 +8,6 @@ import { Card } from "@/components/ui/card";
 import { Wifi, Clock, Zap, ShieldCheck, ChevronDown, X, Loader2 } from "lucide-react";
 import { useCreatePortalSession } from "@workspace/api-client-react";
 
-const DURATION_STEPS = [1, 3, 6, 12, 24, 72, 168, 360, 720];
-const DURATION_LABELS = ["1 Hour", "3 Hours", "6 Hours", "12 Hours", "1 Day", "3 Days", "7 Days", "15 Days", "30 Days"];
 const SPEED_STEPS = [2, 5, 10, 20, 30, 50, 75, 100];
 
 function calculatePrice(durationHours: number, speedMbps: number) {
@@ -24,6 +22,7 @@ function calculatePrice(durationHours: number, speedMbps: number) {
 }
 
 type PaymentMethod = "GCASH" | "MAYA" | "CARD";
+type DurationMode = "hrs" | "days";
 
 const PAYMENT_METHODS: { id: PaymentMethod; label: string; sub: string; color: string; bg: string }[] = [
   { id: "GCASH", label: "GCash", sub: "Digital wallet", color: "#0070FF", bg: "#EEF4FF" },
@@ -37,7 +36,9 @@ export default function PortalIndex() {
   const tenantSlug = params.tenantSlug || "hvgtec-demo";
   const hotspotSlug = params.hotspotSlug || "arcportal-test";
 
-  const [durationIndex, setDurationIndex] = useState(2);
+  const [durationMode, setDurationMode] = useState<DurationMode>("hrs");
+  const [durationHrsVal, setDurationHrsVal] = useState(6);
+  const [durationDaysVal, setDurationDaysVal] = useState(1);
   const [speedIndex, setSpeedIndex] = useState(2);
   const [voucherOpen, setVoucherOpen] = useState(false);
   const [voucherCode, setVoucherCode] = useState("");
@@ -46,7 +47,11 @@ export default function PortalIndex() {
   const [paymentState, setPaymentState] = useState<"idle" | "processing" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
 
-  const durationHours = DURATION_STEPS[durationIndex];
+  const durationHours = durationMode === "hrs" ? durationHrsVal : durationDaysVal * 24;
+  const durationLabel = durationMode === "hrs"
+    ? `${durationHrsVal} hr${durationHrsVal !== 1 ? "s" : ""}`
+    : `${durationDaysVal} day${durationDaysVal !== 1 ? "s" : ""}`;
+
   const speedMbps = SPEED_STEPS[speedIndex];
   const price = calculatePrice(durationHours, speedMbps);
 
@@ -113,6 +118,7 @@ export default function PortalIndex() {
     <div className="min-h-[100dvh] bg-[#E8F0FA] flex flex-col md:items-center md:justify-center">
       <div className="w-full max-w-[430px] bg-background min-h-[100dvh] md:min-h-0 md:rounded-3xl md:shadow-2xl md:overflow-hidden flex flex-col">
 
+        {/* Header */}
         <div style={{ background: "linear-gradient(135deg, #0A84FF 0%, #00D4FF 100%)" }} className="pt-12 pb-10 px-6 rounded-b-[2.5rem] shadow-lg">
           <div className="mb-5">
             <ArcPortalLogo variant="light" size="sm" />
@@ -126,11 +132,13 @@ export default function PortalIndex() {
         </div>
 
         <div className="flex-1 px-5 pt-5 pb-8 flex flex-col gap-6">
+
+          {/* Summary cards */}
           <div className="grid grid-cols-3 gap-2.5">
             <Card className="flex flex-col items-center justify-center p-3 rounded-2xl shadow-sm border-0 bg-white">
               <Clock className="w-4 h-4 text-blue-400 mb-1" />
               <span className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">Duration</span>
-              <span className="text-xs font-bold mt-1 text-center leading-tight">{DURATION_LABELS[durationIndex]}</span>
+              <span className="text-xs font-bold mt-1 text-center leading-tight">{durationLabel}</span>
             </Card>
 
             <Card className="flex flex-col items-center justify-center p-3 rounded-2xl shadow-lg border-0 scale-110 z-10" style={{ background: "linear-gradient(135deg, #0A84FF, #00D4FF)" }}>
@@ -145,21 +153,84 @@ export default function PortalIndex() {
             </Card>
           </div>
 
+          {/* Sliders */}
           <div className="space-y-6 bg-white rounded-2xl p-5 shadow-sm">
+
+            {/* Duration */}
             <div className="space-y-3">
-              <div className="flex justify-between items-center">
+              <div className="flex items-center justify-between">
                 <label className="text-sm font-bold text-foreground">Duration</label>
-                <span className="text-sm font-bold text-blue-500">{DURATION_LABELS[durationIndex]}</span>
+
+                {/* hrs / days tab switcher */}
+                <div className="flex items-center bg-muted rounded-full p-0.5">
+                  {(["hrs", "days"] as DurationMode[]).map((mode) => (
+                    <button
+                      key={mode}
+                      data-testid={`tab-duration-${mode}`}
+                      onClick={() => setDurationMode(mode)}
+                      className="relative px-3 py-1 text-xs font-bold rounded-full transition-colors focus:outline-none"
+                      style={durationMode === mode ? {} : { color: "var(--muted-foreground)" }}
+                    >
+                      {durationMode === mode && (
+                        <motion.span
+                          layoutId="duration-tab-pill"
+                          className="absolute inset-0 rounded-full"
+                          style={{ background: "linear-gradient(135deg, #0A84FF, #00D4FF)" }}
+                          transition={{ type: "spring", damping: 20, stiffness: 300 }}
+                        />
+                      )}
+                      <span className={`relative z-10 ${durationMode === mode ? "text-white" : ""}`}>
+                        {mode}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                <span className="text-sm font-bold text-blue-500 min-w-[4rem] text-right">{durationLabel}</span>
               </div>
-              <Slider
-                data-testid="slider-duration"
-                value={[durationIndex]}
-                max={DURATION_STEPS.length - 1}
-                step={1}
-                onValueChange={(v) => setDurationIndex(v[0])}
-              />
+
+              <AnimatePresence mode="wait">
+                {durationMode === "hrs" ? (
+                  <motion.div
+                    key="hrs-slider"
+                    initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 8 }}
+                    transition={{ duration: 0.15 }}
+                  >
+                    <Slider
+                      data-testid="slider-duration-hrs"
+                      value={[durationHrsVal]}
+                      min={1} max={24} step={1}
+                      onValueChange={(v) => setDurationHrsVal(v[0])}
+                    />
+                    <div className="flex justify-between mt-1.5 text-[10px] text-muted-foreground font-medium">
+                      <span>1 hr</span>
+                      <span>12 hrs</span>
+                      <span>24 hrs</span>
+                    </div>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="days-slider"
+                    initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }}
+                    transition={{ duration: 0.15 }}
+                  >
+                    <Slider
+                      data-testid="slider-duration-days"
+                      value={[durationDaysVal]}
+                      min={1} max={30} step={1}
+                      onValueChange={(v) => setDurationDaysVal(v[0])}
+                    />
+                    <div className="flex justify-between mt-1.5 text-[10px] text-muted-foreground font-medium">
+                      <span>1 day</span>
+                      <span>15 days</span>
+                      <span>30 days</span>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
+            {/* Speed */}
             <div className="space-y-3">
               <div className="flex justify-between items-center">
                 <label className="text-sm font-bold text-foreground">Speed</label>
@@ -172,9 +243,15 @@ export default function PortalIndex() {
                 step={1}
                 onValueChange={(v) => setSpeedIndex(v[0])}
               />
+              <div className="flex justify-between text-[10px] text-muted-foreground font-medium">
+                <span>2 Mbps</span>
+                <span>50 Mbps</span>
+                <span>100 Mbps</span>
+              </div>
             </div>
           </div>
 
+          {/* Voucher */}
           <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
             <button
               data-testid="button-voucher-toggle"
@@ -204,6 +281,7 @@ export default function PortalIndex() {
             </AnimatePresence>
           </div>
 
+          {/* CTA */}
           <div className="mt-auto space-y-4">
             <div className="flex items-center justify-center gap-4 text-[11px] font-medium text-muted-foreground flex-wrap">
               <span className="flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5 text-green-500" /> Secure checkout</span>
@@ -229,6 +307,7 @@ export default function PortalIndex() {
         </div>
       </div>
 
+      {/* Payment bottom sheet */}
       <AnimatePresence>
         {paymentOpen && (
           <>
@@ -244,7 +323,7 @@ export default function PortalIndex() {
             >
               <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-border/50">
                 <div>
-                  <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Total</p>
+                  <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Total · {durationLabel} · {speedMbps} Mbps</p>
                   <p className="text-2xl font-black text-foreground">₱{price}</p>
                 </div>
                 <button
