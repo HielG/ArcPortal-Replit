@@ -156,7 +156,7 @@ export default function PortalSuccess() {
               Browse the Internet
             </Button>
             <p className="text-center text-[10px] text-muted-foreground/50 font-medium uppercase tracking-widest mt-4">
-              Powered by ArcPortal
+              Powered by HVGTEC
             </p>
           </motion.div>
         </div>

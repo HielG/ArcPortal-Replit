@@ -281,7 +281,7 @@ export default function PortalIndex() {
             </Button>
 
             <p className="text-center text-[10px] text-muted-foreground/50 font-medium uppercase tracking-widest">
-              Powered by ArcPortal
+              Powered by HVGTEC
             </p>
           </div>
         </div>
@@ -375,7 +375,7 @@ export default function PortalIndex() {
                 </Button>
 
                 <p className="text-center text-[10px] text-muted-foreground/50 font-medium uppercase tracking-widest pb-2">
-                  Powered by ArcPortal
+                  Powered by HVGTEC
                 </p>
               </div>
             </motion.div>
