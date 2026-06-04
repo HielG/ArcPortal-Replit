@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, pgEnum, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, pgEnum, integer, index } from "drizzle-orm/pg-core";
 import { tenantsTable } from "./tenants";
 import { hotspotsTable } from "./hotspots";
 
@@ -20,7 +20,11 @@ export const sessionsTable = pgTable("sessions", {
   status: sessionStatusEnum("status").notNull().default("ACTIVE"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, (table) => [
+  index("sessions_tenant_status_idx").on(table.tenantId, table.status),
+  index("sessions_tenant_hotspot_idx").on(table.tenantId, table.hotspotId),
+  index("sessions_tenant_started_at_idx").on(table.tenantId, table.startedAt),
+]);
 
 export type Session = typeof sessionsTable.$inferSelect;
 export type InsertSession = typeof sessionsTable.$inferInsert;
