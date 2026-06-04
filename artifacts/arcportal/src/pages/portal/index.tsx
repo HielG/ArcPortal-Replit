@@ -126,7 +126,6 @@ export default function PortalIndex() {
           <h1 className="text-white text-3xl font-black tracking-tight leading-tight mb-1">Welcome!</h1>
           <p className="text-white/90 text-xl font-semibold mb-4">Get Online Now</p>
           <div className="flex items-center text-white/70 text-sm font-medium gap-2">
-            <Wifi className="w-4 h-4" />
             <span className="capitalize">{hotspotSlug.replace(/-/g, " ")}</span>
           </div>
         </div>
